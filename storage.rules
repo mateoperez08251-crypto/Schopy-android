@@ -1,0 +1,96 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuth()
+        && request.auth.token.email_verified == true
+        && (request.auth.token.role in ['admin', 'superadmin'] || request.auth.token.admin == true);
+    }
+
+    function isVerifiedVendorOwner(vendorId) {
+      return isAuth()
+        && request.auth.token.email_verified == true
+        && request.auth.uid == vendorId
+        && (request.auth.token.role == 'vendor' || request.auth.token.vendorId == vendorId);
+    }
+
+    // Solo imágenes seguras (JPEG, PNG, WEBP) — bloquea SVG (XSS), HTML, JS y binarios
+    function isSafeImage() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // Solo videos MP4 / QuickTime
+    function isSafeVideo() {
+      return request.resource.contentType.matches('video/(mp4|quicktime)');
+    }
+
+    function underMaxMB(mb) {
+      return request.resource.size > 0 && request.resource.size <= mb * 1024 * 1024;
+    }
+
+    // Imágenes de productos: lectura pública, escritura restringida a admin o vendor dueño (<= 5 MB)
+    match /products/{vendorId}/{productId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isAuth()
+                            && (isAdmin() || isVerifiedVendorOwner(vendorId))
+                            && isSafeImage()
+                            && underMaxMB(5)
+                            && fileName.matches('^[a-zA-Z0-9._-]+\\.(jpg|jpeg|png|webp)$');
+      allow delete: if isAdmin() || isVerifiedVendorOwner(vendorId);
+    }
+
+    // Banners: lectura pública, escritura solo admins (<= 5 MB)
+    match /banners/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin()
+                   && (request.resource == null || (
+                     isSafeImage() &&
+                     underMaxMB(5) &&
+                     fileName.matches('^[a-zA-Z0-9._-]+\\.(jpg|jpeg|png|webp)$')
+                   ));
+    }
+
+    // Avatares de usuario: lectura autenticada, escritura solo el dueño (<= 2 MB)
+    match /avatars/{userId}/{fileName} {
+      allow read: if isAuth();
+      allow write: if isAuth()
+                   && request.auth.uid == userId
+                   && (request.resource == null || (
+                     isSafeImage() &&
+                     underMaxMB(2) &&
+                     fileName.matches('^[a-zA-Z0-9._-]+\\.(jpg|jpeg|png|webp)$')
+                   ));
+    }
+
+    // Evidencia de devoluciones: privada al dueño y admin (<= 5 MB)
+    match /returns/{userId}/{orderId}/{fileName} {
+      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAuth()
+                    && request.auth.uid == userId
+                    && isSafeImage()
+                    && underMaxMB(5)
+                    && fileName.matches('^[a-zA-Z0-9._-]+\\.(jpg|jpeg|png|webp)$');
+    }
+
+    // Adjuntos de chat de soporte: privados al dueño y admin (img <= 5 MB, video <= 15 MB)
+    match /support_attachments/{userId}/{chatId}/{fileName} {
+      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAuth()
+                    && request.auth.uid == userId
+                    && (
+                      (isSafeImage() && underMaxMB(5) && fileName.matches('^[a-zA-Z0-9._-]+\\.(jpg|jpeg|png|webp)$')) ||
+                      (isSafeVideo() && underMaxMB(15) && fileName.matches('^[a-zA-Z0-9._-]+\\.(mp4|mov)$'))
+                    );
+    }
+
+    // Denegar todo lo demás por defecto
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

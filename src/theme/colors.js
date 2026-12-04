@@ -1,0 +1,109 @@
+// ─── WCAG 2.2 AA ACCESSIBLE COLOR SYSTEM ───
+// Paleta calibrada para contraste >= 4.5:1 en texto normal y >= 3:1 en UI grande.
+
+export const colors = {
+  // Primary accent — Schopy accesible (5.23:1 sobre #FFFFFF, 4.80:1 sobre #F7F5F2)
+  primary: '#BF4300',
+  primaryDark: '#993500',
+  onPrimary: '#FFFFFF',
+  primarySoft: '#FFF3EC',
+  primaryTint: '#FFFAF7',
+  primaryEdge: '#FFE6D6',
+  primaryGlow: 'rgba(191,67,0,0.18)',
+
+  // Backgrounds
+  background: '#F7F5F2',
+  surface: '#FFFFFF',
+  surfaceGlass: 'rgba(255,255,255,0.92)',
+  surfaceElevated: '#FDFDFC',
+  surfaceDim: '#F0EDEA',
+
+  // Text (>= 5.0:1 sobre background y surface)
+  text: '#1F1F1F',
+  textSecondary: '#4A4A4A',
+  textMuted: '#595959',
+  textStrike: '#6E6862',
+  textLight: '#66615B',
+
+  // Borders
+  border: '#E2DDD7',
+  borderStrong: '#B8B0A8',
+  borderLight: '#EFECE8',
+
+  // Status (>= 5.3:1 con texto blanco)
+  success: '#1B7A46',
+  successSoft: '#E8F8F0',
+  warning: '#9E5A00',
+  warningSoft: '#FFF8EC',
+  danger: '#C92A2A',
+  dangerStrong: '#B91C1C',
+  dangerSoft: '#FFF1F1',
+
+  // Shadows
+  shadow: '#1A1008',
+  shadowSoft: 'rgba(26,16,8,0.06)',
+  shadowMedium: 'rgba(26,16,8,0.12)',
+
+  // Special
+  glass: 'rgba(255,255,255,0.82)',
+  glassBorder: 'rgba(26,16,8,0.12)',
+  overlay: 'rgba(28,24,20,0.65)',
+  gold: '#9E7416',
+  silver: '#6B6B6B',
+  bronze: '#8F5738',
+  purple: '#5B3FD9',
+};
+
+export const darkColors = {
+  // Primary accent: primary (#C44500) >= 4.8:1 con #FFFFFF; primaryAccent (#FF8A50) 8.03:1 sobre #121212
+  primary: '#C44500',
+  primaryDark: '#993500',
+  primaryAccent: '#FF8A50',
+  onPrimary: '#FFFFFF',
+  primarySoft: '#33180C',
+  primaryTint: '#1A0C06',
+  primaryEdge: '#4D2412',
+  primaryGlow: 'rgba(255,138,80,0.25)',
+
+  // Backgrounds
+  background: '#121212',
+  surface: '#1E1E1E',
+  surfaceGlass: 'rgba(30,30,30,0.92)',
+  surfaceElevated: '#2C2C2C',
+  surfaceDim: '#181818',
+
+  // Text (>= 5.5:1 sobre #121212 y #1E1E1E)
+  text: '#F5F5F5',
+  textSecondary: '#D6D6D6',
+  textMuted: '#B3B3B3',
+  textStrike: '#949494',
+  textLight: '#9E9E9E',
+
+  // Borders
+  border: '#383838',
+  borderStrong: '#595959',
+  borderLight: '#2B2B2B',
+
+  // Status
+  success: '#2EA043',
+  successSoft: '#163020',
+  warning: '#D97706',
+  warningSoft: '#33240A',
+  danger: '#F85149',
+  dangerStrong: '#DA3633',
+  dangerSoft: '#331614',
+
+  // Shadows
+  shadow: '#000000',
+  shadowSoft: 'rgba(0,0,0,0.35)',
+  shadowMedium: 'rgba(0,0,0,0.55)',
+
+  // Special
+  glass: 'rgba(30,30,30,0.82)',
+  glassBorder: 'rgba(255,255,255,0.16)',
+  overlay: 'rgba(0,0,0,0.75)',
+  gold: '#E3B341',
+  silver: '#B0B0B0',
+  bronze: '#D49A79',
+  purple: '#A38BFD',
+};

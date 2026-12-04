@@ -1,0 +1,90 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env
+.env.*
+!.env.example
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+
+# firebase / google secrets & configs
+google-services.json
+android/app/google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*firebase-adminsdk*.json
+functions/.env
+functions/.env.*
+functions/.secret.local
+
+# keystores & backups
+*.keystore
+!android/app/debug.keystore
+*.backup.*
+
+# local tooling / scratch
+.claude/
+.impeccable/
+.venv/
+/Anthropic-Cybersecurity-Skills/
+
+# Firebase caches, debug logs & scratch outputs
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+firestore-debug.*.log
+ui-debug.log
+*-debug.log
+graphify-out/
+_design_ref/
+.tmp*/
+*.dmp
+*.raw
+*.vmem
+
+# Internal operational docs (kept locally, excluded from public OSS repo)
+SECURITY_AUDIT.md
+SEGURIDAD_PARA_MI_WEB.md
+GUIA_ADMIN_COMPLETA.md
+GUIA_ADMIN_COMPLETA.pdf
+Estructura_y_Mejoras_Schopy.md
+MIGRACION_SUPABASE_APP.md
+CLAUDE.md
+src/components/_AGENT.md
+

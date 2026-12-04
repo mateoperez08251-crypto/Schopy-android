@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:;">
+  <title>Schopy — Poster Vendedores 1200×700</title>
+  <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      width: 1200px;
+      height: 700px;
+      overflow: hidden;
+      background: #C0392B;
+    }
+
+    /* ── POSTER SHELL ── */
+    .poster {
+      width: 1200px;
+      height: 700px;
+      position: relative;
+      overflow: hidden;
+      font-family: 'Nunito', sans-serif;
+
+      /* Warm radial gradient: golden center → deep crimson */
+      background:
+        radial-gradient(ellipse 90% 80% at 60% 50%,
+          #FFB347 0%,
+          #FF7B00 28%,
+          #E8400A 55%,
+          #C0241B 75%,
+          #7A0E0E 100%);
+    }
+
+    /* ── NOISE GRAIN OVERLAY ── */
+    .grain {
+      position: absolute; inset: 0; z-index: 1;
+      opacity: .07;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 300 300' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 300px 300px;
+      pointer-events: none;
+    }
+
+    /* ── DOMINICAN FLAG STRIPE ACCENTS ── */
+    .flag-stripe-top {
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 5px; z-index: 10;
+      background: linear-gradient(90deg,
+        #002D62 0%, #002D62 33%,
+        #FFFFFF 33%, #FFFFFF 66%,
+        #CF142B 66%, #CF142B 100%);
+    }
+    .flag-stripe-bottom {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 5px; z-index: 10;
+      background: linear-gradient(90deg,
+        #CF142B 0%, #CF142B 33%,
+        #FFFFFF 33%, #FFFFFF 66%,
+        #002D62 66%, #002D62 100%);
+    }
+
+    /* ── BACKGROUND CIRCLES (community radial) ── */
+    .bg-ring {
+      position: absolute; border-radius: 50%;
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    .bg-ring-1 { width: 900px; height: 900px; top: 50%; left: 55%; transform: translate(-50%,-50%); }
+    .bg-ring-2 { width: 680px; height: 680px; top: 50%; left: 55%; transform: translate(-50%,-50%); border-width: 1.5px; border-color: rgba(255,255,255,.12); }
+    .bg-ring-3 { width: 460px; height: 460px; top: 50%; left: 55%; transform: translate(-50%,-50%); border-width: 2px; border-color: rgba(255,255,255,.16); }
+    .bg-ring-4 { width: 240px; height: 240px; top: 50%; left: 55%; transform: translate(-50%,-50%); border-width: 2px; border-color: rgba(255,255,255,.2); }
+
+    /* Floating warm bubbles */
+    .bubble {
+      position: absolute; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(255,220,140,.25), rgba(255,120,0,.08));
+      border: 1px solid rgba(255,200,100,.2);
+    }
+    .b1 { width:160px; height:160px; top:-40px; left:-50px; }
+    .b2 { width:90px; height:90px; top:60px; left:140px; animation: float 7s ease-in-out infinite; }
+    .b3 { width:56px; height:56px; bottom:80px; left:50px; animation: float 5s ease-in-out infinite 1s; }
+    .b4 { width:200px; height:200px; bottom:-80px; right:80px; opacity:.5; }
+    .b5 { width:70px; height:70px; top:40px; right:260px; animation: float 6s ease-in-out infinite 2s; }
+    .b6 { width:42px; height:42px; top:200px; right:160px; animation: float 4s ease-in-out infinite .5s; }
+
+    @keyframes float {
+      0%,100% { transform: translateY(0); }
+      50% { transform: translateY(-12px); }
+    }
+
+    /* ── PEOPLE DOTS — community scatter ── */
+    .people-ring { position: absolute; }
+    .person-dot {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(255,230,180,.55);
+    }
+
+    /* ── LEFT CONTENT ── */
+    .content-left {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 640px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 60px 56px 60px 64px;
+      z-index: 5;
+    }
+
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: rgba(0,0,0,.18);
+      border: 1px solid rgba(255,255,255,.25);
+      border-radius: 50px;
+      padding: 7px 18px;
+      margin-bottom: 28px;
+      width: fit-content;
+    }
+    .eyebrow-flag {
+      width: 22px; height: 14px;
+      border-radius: 2px;
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .eflag-t { flex:1; background: #002D62; }
+    .eflag-m { flex:1; background: #CF142B; }
+    .eflag-b { flex:1; background: #002D62; }
+    .eyebrow span {
+      font-size: 11px; font-weight: 700;
+      letter-spacing: 3px; color: rgba(255,255,255,.85);
+      text-transform: uppercase;
+    }
+
+    .headline {
+      font-family: 'Abril Fatface', serif;
+      font-size: 78px; line-height: .92;
+      color: #FFFFFF;
+      text-shadow: 0 4px 24px rgba(0,0,0,.3);
+      margin-bottom: 4px;
+    }
+    .headline .highlight {
+      color: #FFE066;
+      position: relative;
+      display: inline-block;
+    }
+    /* Wavy underline on highlight */
+    .headline .highlight::after {
+      content: '';
+      position: absolute;
+      bottom: -4px; left: 0; right: 0; height: 5px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 8'%3E%3Cpath d='M0,4 Q15,0 30,4 Q45,8 60,4 Q75,0 90,4 Q105,8 120,4' stroke='%23FFE066' stroke-width='2.5' fill='none'/%3E%3C/svg%3E") repeat-x center;
+      background-size: 60px 5px;
+    }
+
+    .subhead {
+      font-size: 21px; font-weight: 800;
+      color: rgba(255,230,180,.9);
+      letter-spacing: .5px;
+      margin-top: 22px; margin-bottom: 20px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .body-text {
+      font-size: 16px; font-weight: 600;
+      color: rgba(255,255,255,.75);
+      line-height: 1.65;
+      max-width: 460px;
+    }
+
+    /* Member count */
+    .member-count {
+      display: flex; align-items: center; gap: 14px;
+      margin-top: 28px;
+    }
+    .member-avatars {
+      display: flex;
+    }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.6);
+      margin-left: -8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 900;
+      color: #fff;
+    }
+    .av1 { background: #C0392B; margin-left: 0; }
+    .av2 { background: #002D62; }
+    .av3 { background: #8B4513; }
+    .av4 { background: #B8860B; }
+    .av5 { background: #6B3A3A; }
+    .member-text {
+      font-size: 14px; font-weight: 700;
+      color: rgba(255,255,255,.85);
+    }
+    .member-text strong { color: #FFE066; font-size: 16px; }
+
+    /* CTA BUTTON */
+    .cta-row { display: flex; align-items: center; gap: 18px; margin-top: 32px; }
+    .btn-main {
+      font-family: 'Nunito', sans-serif;
+      font-size: 17px; font-weight: 900;
+      letter-spacing: 1px;
+      background: #FFFFFF;
+      color: #C0241B;
+      padding: 18px 44px;
+      border-radius: 50px;
+      box-shadow: 0 8px 32px rgba(0,0,0,.3), 0 2px 8px rgba(0,0,0,.2);
+      cursor: pointer;
+      transition: transform .15s;
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-main::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(255,224,102,.3), transparent);
+    }
+    .btn-sub {
+      font-size: 13px; font-weight: 700;
+      color: rgba(255,255,255,.65);
+      letter-spacing: 1px;
+    }
+
+    /* ── RIGHT VISUAL ── */
+    .content-right {
+      position: absolute;
+      right: 0; top: 0;
+      width: 560px; height: 700px;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 4;
+    }
+
+    /* Logo container */
+    .logo-wrap {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 280px; height: 280px;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 6;
+    }
+
+    /* Logo glow */
+    .logo-glow {
+      position: absolute;
+      width: 320px; height: 320px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,220,100,.35) 0%, transparent 70%);
+      top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+    }
+
+    /* ── SCHOPY LOGO SVG (inline) ── */
+    .schopy-logo {
+      width: 210px;
+      height: 235px;
+      filter: drop-shadow(0 8px 24px rgba(0,0,0,.35));
+    }
+
+    /* ── COMMUNITY PEOPLE DOTS ── */
+    .orbit {
+      position: absolute;
+      border-radius: 50%;
+      top: 50%; left: 50%;
+    }
+    /* Each orbit contains person dots */
+    .person {
+      position: absolute;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: rgba(255,230,160,.7);
+      box-shadow: 0 0 8px rgba(255,220,80,.5);
+    }
+    .person.large { width: 20px; height: 20px; }
+    .person.small { width: 9px; height: 9px; opacity: .6; }
+
+    /* ── BOTTOM APP BADGES ── */
+    .badges {
+      position: absolute;
+      bottom: 30px; left: 64px;
+      display: flex; align-items: center; gap: 16px;
+      z-index: 8;
+    }
+    .badge {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(0,0,0,.22);
+      border: 1px solid rgba(255,255,255,.2);
+      border-radius: 10px;
+      padding: 8px 16px;
+    }
+    .badge-icon { font-size: 18px; }
+    .badge-info { display: flex; flex-direction: column; gap: 1px; }
+    .badge-sub { font-size: 8px; font-weight: 700; color: rgba(255,255,255,.55); letter-spacing: 1.5px; text-transform: uppercase; }
+    .badge-name { font-size: 13px; font-weight: 800; color: #fff; }
+
+    /* ── SCHOPY WORDMARK bottom-right ── */
+    .wordmark {
+      position: absolute;
+      bottom: 30px; right: 40px;
+      font-family: 'Abril Fatface', serif;
+      font-size: 28px;
+      color: rgba(255,255,255,.25);
+      letter-spacing: 3px;
+      z-index: 8;
+    }
+
+    /* ── DECORATIVE QUOTE MARK ── */
+    .deco-quote {
+      position: absolute;
+      top: 30px; left: 60px;
+      font-family: 'Abril Fatface', serif;
+      font-size: 180px;
+      line-height: 1;
+      color: rgba(255,255,255,.06);
+      z-index: 2;
+      user-select: none;
+    }
+
+    /* ── VERTICAL ACCENT LINE ── */
+    .v-line {
+      position: absolute;
+      top: 80px; bottom: 80px;
+      left: 640px;
+      width: 1px;
+      background: linear-gradient(180deg, transparent, rgba(255,255,255,.2) 30%, rgba(255,255,255,.2) 70%, transparent);
+      z-index: 5;
+    }
+  </style>
+</head>
+<body>
+  <div class="poster" id="poster">
+    <div class="grain"></div>
+
+    <!-- Flag stripes -->
+    <div class="flag-stripe-top"></div>
+    <div class="flag-stripe-bottom"></div>
+
+    <!-- BG rings (community radial) -->
+    <div class="bg-ring bg-ring-1"></div>
+    <div class="bg-ring bg-ring-2"></div>
+    <div class="bg-ring bg-ring-3"></div>
+    <div class="bg-ring bg-ring-4"></div>
+
+    <!-- Floating bubbles -->
+    <div class="bubble b1"></div>
+    <div class="bubble b2"></div>
+    <div class="bubble b3"></div>
+    <div class="bubble b4"></div>
+    <div class="bubble b5"></div>
+    <div class="bubble b6"></div>
+
+    <!-- Decorative quote mark -->
+    <div class="deco-quote">"</div>
+
+    <!-- Vertical divider -->
+    <div class="v-line"></div>
+
+    <!-- ── LEFT CONTENT ── -->
+    <div class="content-left">
+      <div class="eyebrow">
+        <div class="eyebrow-flag">
+          <div class="eflag-t"></div>
+          <div class="eflag-m"></div>
+          <div class="eflag-b"></div>
+        </div>
+        <span>República Dominicana</span>
+      </div>
+
+      <div class="headline">
+        Apoya al<br>
+        <span class="highlight">vendedor</span><br>
+        dominicano
+      </div>
+
+      <div class="subhead">Únete · Apoya · Transforma</div>
+
+      <div class="body-text">
+        Miles de vendedores necesitan tu ayuda. Descarga Schopy
+        y conéctate con quienes dan vida a nuestra economía.
+      </div>
+
+      <div class="member-count">
+        <div class="member-avatars" aria-hidden="true">
+          <div class="avatar av1">M</div>
+          <div class="avatar av2">J</div>
+          <div class="avatar av3">C</div>
+          <div class="avatar av4">R</div>
+          <div class="avatar av5">+</div>
+        </div>
+        <div class="member-text">
+          <strong>Comunidad activa</strong> en República Dominicana
+        </div>
+      </div>
+
+      <div class="cta-row">
+        <div class="btn-main">Únete Ahora — Es Gratis</div>
+        <div class="btn-sub">Sin costo · Sin compromiso</div>
+      </div>
+    </div>
+
+    <!-- ── RIGHT CONTENT ── -->
+    <div class="content-right">
+
+      <!-- Community person dots — orbit 1 (outermost) -->
+      <!-- Manually positioned around center (560/2=280, 700/2=350) relative to content-right -->
+      <div class="person" style="position:absolute;top:78px;left:180px;width:16px;height:16px;"></div>
+      <div class="person" style="position:absolute;top:95px;left:330px;width:12px;height:12px;opacity:.7;"></div>
+      <div class="person" style="position:absolute;top:130px;left:430px;width:10px;height:10px;opacity:.5;"></div>
+      <div class="person" style="position:absolute;top:260px;left:470px;width:18px;height:18px;"></div>
+      <div class="person" style="position:absolute;top:440px;left:440px;width:13px;height:13px;opacity:.8;"></div>
+      <div class="person" style="position:absolute;top:570px;left:340px;width:16px;height:16px;"></div>
+      <div class="person" style="position:absolute;top:570px;left:160px;width:11px;height:11px;opacity:.6;"></div>
+      <div class="person" style="position:absolute;top:490px;left:50px;width:14px;height:14px;opacity:.7;"></div>
+      <div class="person" style="position:absolute;top:330px;left:30px;width:10px;height:10px;opacity:.5;"></div>
+      <div class="person" style="position:absolute;top:160px;left:60px;width:12px;height:12px;opacity:.65;"></div>
+
+      <!-- Orbit 2 (mid) -->
+      <div class="person" style="position:absolute;top:150px;left:240px;width:10px;height:10px;opacity:.7;"></div>
+      <div class="person" style="position:absolute;top:190px;left:390px;width:13px;height:13px;"></div>
+      <div class="person" style="position:absolute;top:320px;left:420px;width:10px;height:10px;opacity:.75;"></div>
+      <div class="person" style="position:absolute;top:490px;left:300px;width:12px;height:12px;opacity:.8;"></div>
+      <div class="person" style="position:absolute;top:460px;left:130px;width:10px;height:10px;opacity:.6;"></div>
+      <div class="person" style="position:absolute;top:290px;left:90px;width:14px;height:14px;opacity:.7;"></div>
+
+      <!-- Logo glow -->
+      <div class="logo-glow"></div>
+
+      <!-- SCHOPY LOGO SVG -->
+      <div class="logo-wrap" role="img" aria-label="Logotipo oficial de Schopy">
+        <svg class="schopy-logo" viewBox="0 0 480 540" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logotipo de Schopy">
+          <!-- Bag handle -->
+          <path d="M 168,148 C 168,56 312,56 312,148"
+            stroke="white" stroke-width="26" stroke-linecap="round" fill="none"/>
+          <!-- Bag body -->
+          <path d="M 88,148 L 88,462 C 88,497 114,522 149,522 L 331,522 C 366,522 392,497 392,462 L 392,148 Z"
+            stroke="white" stroke-width="26" stroke-linejoin="round" fill="none"/>
+          <!-- S letterform — top dot -->
+          <circle cx="316" cy="206" r="22" fill="white"/>
+          <!-- S curve: top-right → mid-left → bottom-right curve -->
+          <path d="M 316,206 C 352,206 368,252 310,272 C 252,292 226,324 226,358 C 226,394 258,424 316,424"
+            stroke="white" stroke-width="24" stroke-linecap="round" fill="none"/>
+          <!-- S bottom extension out of bag -->
+          <path d="M 316,424 C 352,424 374,446 368,472"
+            stroke="white" stroke-width="22" stroke-linecap="round" fill="none"/>
+          <!-- Bottom dot (exits bag bottom-right) -->
+          <circle cx="363" cy="482" r="20" fill="white"/>
+          <!-- Mid connection dot -->
+          <circle cx="258" cy="282" r="14" fill="white"/>
+        </svg>
+      </div>
+
+      <!-- SCHOPY label under logo -->
+      <div style="position:absolute;top:calc(50% + 145px);left:50%;transform:translateX(-50%);
+                  font-family:'Abril Fatface',serif;font-size:26px;letter-spacing:8px;
+                  color:rgba(255,255,255,.85);text-shadow:0 2px 12px rgba(0,0,0,.3);
+                  white-space:nowrap;">
+        SCHOPY
+      </div>
+    </div>
+
+    <!-- App badges -->
+    <div class="badges">
+      <div class="badge">
+        <div class="badge-icon">🍎</div>
+        <div class="badge-info">
+          <div class="badge-sub">Disponible en</div>
+          <div class="badge-name">App Store</div>
+        </div>
+      </div>
+      <div class="badge">
+        <div class="badge-icon">▶</div>
+        <div class="badge-info">
+          <div class="badge-sub">Disponible en</div>
+          <div class="badge-name">Google Play</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wordmark -->
+    <div class="wordmark">schopy.app</div>
+  </div>
+
+  <!-- DOWNLOAD BUTTON -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <div style="position:fixed;bottom:16px;right:16px;z-index:9999;">
+    <button onclick="
+      html2canvas(document.getElementById('poster'),{scale:1,width:1200,height:700,useCORS:true}).then(c=>{
+        const a=document.createElement('a');
+        a.download='schopy-poster-vendedores.png';
+        a.href=c.toDataURL('image/png');
+        a.click();
+      });
+    " style="background:#C0241B;color:#fff;border:none;padding:12px 26px;
+             border-radius:50px;font-size:14px;font-weight:800;cursor:pointer;
+             box-shadow:0 4px 20px rgba(0,0,0,.4);letter-spacing:1px;">
+      ⬇ Descargar PNG 1200×700
+    </button>
+  </div>
+</body>
+</html>

@@ -1,0 +1,527 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helpers de Autenticación y RBAC (Zero-Trust) ───────────────────────
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isAuth() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.role in ['admin', 'superadmin'] ||
+        request.auth.token.admin == true
+      );
+    }
+
+    function isSupport() {
+      return isVerified() && (
+        request.auth.token.role in ['admin', 'superadmin', 'support'] ||
+        request.auth.token.admin == true
+      );
+    }
+
+    // El flag `approved` del documento es la única fuente de verdad.
+    // Un custom claim `role == 'vendor'` por sí solo NO debe habilitar escrituras:
+    // los claims pueden quedar obsoletos y no reflejan una revocación de aprobación.
+    function isApprovedVendor() {
+      return isAuth() &&
+        request.auth.token.email_verified == true && (
+          (
+            exists(/databases/$(database)/documents/vendors/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/vendors/$(request.auth.uid)).data.approved == true
+          ) || (
+            request.auth.token.vendorId is string &&
+            exists(/databases/$(database)/documents/vendors/$(request.auth.token.vendorId)) &&
+            get(/databases/$(database)/documents/vendors/$(request.auth.token.vendorId)).data.approved == true
+          )
+        );
+    }
+
+    function isVendorFor(vid) {
+      return isApprovedVendor() && (
+        request.auth.uid == vid ||
+        request.auth.token.vendorId == vid
+      );
+    }
+
+    function isOwner(userId) {
+      return isAuth() && request.auth.uid == userId;
+    }
+
+    function validStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidVendorOrderStatus(st) {
+      return st in ['processing', 'preparing', 'ready', 'ready_for_pickup', 'shipping', 'shipped'];
+    }
+
+    function isValidCourierOrderStatus(st) {
+      return st in ['shipping', 'in_transit', 'delivered', 'delivery_failed'];
+    }
+
+    function isModifiableOrderState(cur) {
+      return !(cur in ['delivered', 'cancelled', 'refunded']);
+    }
+
+    // ─── PRODUCTOS ──────────────────────────────────────────────────────────
+    // Lectura pública solo de productos publicados. Borradores, pausados y
+    // rechazados quedan visibles únicamente para su vendor dueño, soporte o un admin.
+    match /products/{productId} {
+      allow read: if !('status' in resource.data)
+                    || resource.data.status in ['approved', 'aprobado', 'active', 'activo']
+                    || isAdmin()
+                    || isSupport()
+                    || isVendorFor(resource.data.vendorId);
+      allow create: if isAdmin() || (
+        isVendorFor(request.resource.data.vendorId) &&
+        request.resource.data.price is number &&
+        request.resource.data.price > 0
+      );
+      allow update: if isAdmin()
+                    || (isSupport() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'rejectionReason', 'updatedAt']))
+                    || (
+                      isVendorFor(resource.data.vendorId) &&
+                      request.resource.data.vendorId == resource.data.vendorId &&
+                      request.resource.data.price is number &&
+                      request.resource.data.price > 0
+                    );
+      allow delete: if isAdmin() || isVendorFor(resource.data.vendorId);
+    }
+
+    // ─── CATEGORÍAS, PUBLICIDAD, CONFIGURACIÓN, BANNERS, CUPONES ────────────
+    match /categories/{catId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Colección interna de anuncios: solo backoffice / tienda propietaria (contiene vendorId/price)
+    match /ads/{adId} {
+      allow read: if isAdmin() || isSupport() || isVendorFor(resource.data.vendorId);
+      allow create: if isAdmin() || (
+        isVendorFor(request.resource.data.vendorId) &&
+        request.resource.data.status == 'pending'
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // Proyección pública sin vendorId ni price (H4)
+    match /ads_public/{adId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /dynamic_banners/{bannerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      // La validación de cupones ocurre en createVerifiedOrder (Admin SDK).
+      // El cliente no necesita leer la colección; cerrar la enumeración por ID.
+      allow read, write: if isAdmin();
+    }
+
+    // ─── PEDIDOS (solo lectura del dueño/vendor/courier/admin; creación vía Cloud Function) ──
+    match /orders/{orderId} {
+      allow get, list: if isAdmin()
+                       || isSupport()
+                       || (isAuth() && resource.data.userId == request.auth.uid)
+                       || (isAuth() && resource.data.customer is map && resource.data.customer.uid == request.auth.uid)
+                       || (isVendorFor(resource.data.vendorId))
+                       || (isApprovedVendor() && resource.data.vendorIds is list && (request.auth.uid in resource.data.vendorIds || (request.auth.token.vendorId is string && request.auth.token.vendorId in resource.data.vendorIds)))
+                       || (isAuth() && resource.data.courierId == request.auth.uid);
+      // Los pedidos solo pueden crearse mediante createVerifiedOrder (Admin SDK)
+      // tras verificar precios, cupones, ITBIS y estado de pago en el servidor.
+      allow create: if false;
+      allow update: if isAdmin()
+                    || isSupport()
+                    || (isApprovedVendor()
+                        && (
+                          isVendorFor(resource.data.vendorId) ||
+                          (resource.data.vendorIds is list && (request.auth.uid in resource.data.vendorIds || (request.auth.token.vendorId is string && request.auth.token.vendorId in resource.data.vendorIds)))
+                        )
+                        && isModifiableOrderState(resource.data.status)
+                        && isValidVendorOrderStatus(request.resource.data.status)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+                    || (isAuth()
+                        && request.auth.token.email_verified == true
+                        && resource.data.courierId == request.auth.uid
+                        && isModifiableOrderState(resource.data.status)
+                        && isValidCourierOrderStatus(request.resource.data.status)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'driverLocation', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
+
+    // ─── LOGÍSTICA ──────────────────────────────────────────────────────────
+    match /logistics_packages/{packageId} {
+      allow get, list: if isAdmin()
+                       || (isAuth() && resource.data.userId == request.auth.uid)
+                       || (isApprovedVendor() && resource.data.vendorIds is list && (request.auth.uid in resource.data.vendorIds || (request.auth.token.vendorId is string && request.auth.token.vendorId in resource.data.vendorIds)))
+                       || (isAuth() && resource.data.courierId == request.auth.uid);
+      allow create: if false;
+      allow update: if isAdmin()
+                    || (isApprovedVendor()
+                        && resource.data.vendorIds is list
+                        && (request.auth.uid in resource.data.vendorIds || (request.auth.token.vendorId is string && request.auth.token.vendorId in resource.data.vendorIds))
+                        && isModifiableOrderState(resource.data.status)
+                        && isValidVendorOrderStatus(request.resource.data.status)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+                    || (isAuth()
+                        && request.auth.token.email_verified == true
+                        && resource.data.courierId == request.auth.uid
+                        && isModifiableOrderState(resource.data.status)
+                        && isValidCourierOrderStatus(request.resource.data.status)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'driverLocation', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
+
+    // ─── VENDEDORES ─────────────────────────────────────────────────────────
+    match /vendors/{vendorId} {
+      // El perfil público de tienda vive en Supabase (public_vendors).
+      // En Firestore solo lo leen el propio vendor aprobado, soporte y admins.
+      allow get: if isAdmin() || isSupport() || isOwner(vendorId) || isVendorFor(vendorId);
+      allow list: if isAdmin() || isSupport();
+      allow create: if isAdmin() || (
+        isVerified() &&
+        isOwner(vendorId) &&
+        request.resource.data.approved == false &&
+        !request.resource.data.keys().hasAny(['commissionRate', 'verified', 'balance'])
+      );
+      allow update: if isAdmin() || (
+        isVerified() &&
+        (isOwner(vendorId) || isVendorFor(vendorId)) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['approved', 'commissionRate', 'verified', 'balance'])
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ─── FINANZAS ───────────────────────────────────────────────────────────
+    match /settlements/{id} {
+      allow read: if isAdmin() || (isAuth() && (resource.data.vendorId == request.auth.uid || resource.data.vendorId == request.auth.token.vendorId));
+      allow write: if isAdmin();
+    }
+
+    // ─── NOTIFICACIONES GLOBALES ────────────────────────────────────────────
+    match /notifications/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // ─── USUARIOS Y SUBCOLECCIONES ──────────────────────────────────────────
+    match /users/{userId} {
+      allow get: if isAdmin() || isSupport() || isOwner(userId);
+      allow list: if isAdmin() || isSupport();
+      allow create: if isAdmin() || (
+        isVerified() &&
+        isOwner(userId) &&
+        !request.resource.data.keys().hasAny([
+          'role', 'isAdmin', 'admin', 'permissions', 'points', 'balance', 'verified',
+          'email', 'emailVerified', 'disabled', 'suspended', 'banned',
+          'vendorId', 'isVendor', 'subscription', 'tier', 'membership', 'wallet'
+        ])
+      );
+      allow update: if isAdmin() || (
+        isVerified() &&
+        isOwner(userId) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role', 'isAdmin', 'admin', 'permissions', 'points', 'balance', 'verified',
+          'email', 'emailVerified', 'disabled', 'suspended', 'banned',
+          'vendorId', 'isVendor', 'subscription', 'tier', 'membership', 'wallet'
+        ])
+      );
+      allow delete: if isAdmin();
+
+      match /addresses/{addressId} {
+        allow read: if isAdmin() || isOwner(userId);
+        allow delete: if isAdmin() || (isVerified() && isOwner(userId));
+        allow create, update: if isAdmin() || (
+          isVerified() &&
+          isOwner(userId) &&
+          request.resource.data.keys().size() <= 15 &&
+          (!('label' in request.resource.data) || validStr(request.resource.data.label, 100)) &&
+          (!('line' in request.resource.data) || validStr(request.resource.data.line, 300)) &&
+          (!('city' in request.resource.data) || validStr(request.resource.data.city, 100))
+        );
+      }
+
+      match /notifications/{notifId} {
+        allow read: if isAdmin() || isOwner(userId);
+        allow update: if isAdmin() || (
+          isVerified() &&
+          isOwner(userId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+          request.resource.data.read == true
+        );
+        allow create, delete: if isAdmin();
+      }
+    }
+
+    // ─── CARRITOS — compartidos entre SchopyWeb (anónimo) y la App ───────────
+    match /carts/{cartId} {
+      allow get, delete: if (isVerified() && isOwner(cartId))
+                         || cartId.matches('^web_[A-Za-z0-9_-]{16,128}$');
+      allow create, update: if (
+        (isVerified() && isOwner(cartId)) ||
+        cartId.matches('^web_[A-Za-z0-9_-]{16,128}$')
+      ) && request.resource.data.keys().size() <= 8
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 50;
+      allow list: if isAdmin();
+    }
+
+    // ─── WISHLIST ───────────────────────────────────────────────────────────
+    match /wishlists/{userId} {
+      allow get: if isOwner(userId);
+      allow delete: if isVerified() && isOwner(userId);
+      allow create, update: if isVerified() && isOwner(userId)
+                            && (!('items' in request.resource.data)
+                                || (request.resource.data.items is list && request.resource.data.items.size() <= 200));
+      allow list: if isAdmin();
+    }
+
+    // ─── RESEÑAS (H4: privadas con userId; escaparate lee reviews_public) ───
+    match /reviews/{reviewId} {
+      allow read: if isAdmin() || isSupport() || (isAuth() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin();
+      allow update: if isAdmin() || isSupport() || (
+        isVerified() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.verifiedPurchase == resource.data.verifiedPurchase &&
+        request.resource.data.productId == resource.data.productId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt']) &&
+        request.resource.data.rating is int &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5 &&
+        validStr(request.resource.data.comment, 1000)
+      );
+      allow delete: if isAdmin() || isSupport() || (isVerified() && resource.data.userId == request.auth.uid);
+    }
+
+    match /reviews_public/{reviewId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ─── CUPONES GUARDADOS DEL USUARIO ──────────────────────────────────────
+    match /user_coupons/{docId} {
+      allow create: if isVerified()
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.used == false
+                    && validStr(request.resource.data.code, 64);
+      allow read: if isAdmin() || (isAuth() && resource.data.userId == request.auth.uid);
+      allow delete: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+      allow update: if isAdmin() || (
+        isVerified() &&
+        resource.data.userId == request.auth.uid &&
+        resource.data.used == false &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt']) &&
+        request.resource.data.used == true
+      );
+    }
+
+    // ─── CHATS / TICKETS DE SOPORTE ─────────────────────────────────────────
+    match /chats/{chatId} {
+      allow create: if isVerified() && request.resource.data.userId == request.auth.uid;
+      allow read:   if isAdmin() || isSupport() || (isAuth() && resource.data.userId == request.auth.uid);
+      // El dueño no puede mutar un ticket ya creado (evita inyectar mensajes
+      // falsos de "agente" o cambiar el estado/email del ticket).
+      allow update: if isAdmin() || isSupport();
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read: if isAdmin() || isSupport()
+                    || (isAuth() && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid);
+        allow create: if (isAdmin() || isSupport() || (isVerified() && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid))
+                      && (!('text' in request.resource.data) || validStr(request.resource.data.text, 2000));
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // ─── CALIFICACIONES DE SOPORTE ──────────────────────────────────────────
+    match /ratings/{ratingId} {
+      allow create: if isVerified()
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.rating is int
+                    && request.resource.data.rating >= 1
+                    && request.resource.data.rating <= 5;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ─── CHATS VENDEDOR-CLIENTE ─────────────────────────────────────────────
+    match /vendor_chats/{chatId} {
+      allow create: if isVerified() && (
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.vendorId == request.auth.uid
+      );
+      allow read: if isAdmin() || (
+        isAuth() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.vendorId == request.auth.uid
+        )
+      );
+      allow update: if isAdmin() || (
+        isVerified() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.vendorId == request.auth.uid
+        ) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.vendorId == resource.data.vendorId
+      );
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read: if isAdmin() || (
+          isAuth() && (
+            get(/databases/$(database)/documents/vendor_chats/$(chatId)).data.userId == request.auth.uid ||
+            get(/databases/$(database)/documents/vendor_chats/$(chatId)).data.vendorId == request.auth.uid
+          )
+        );
+        allow create: if (
+          isAdmin() || (
+            isVerified() &&
+            request.resource.data.sender is string &&
+            (
+              (request.resource.data.sender == 'user' &&
+               get(/databases/$(database)/documents/vendor_chats/$(chatId)).data.userId == request.auth.uid) ||
+              (request.resource.data.sender == 'vendor' &&
+               get(/databases/$(database)/documents/vendor_chats/$(chatId)).data.vendorId == request.auth.uid)
+            )
+          )
+        ) && (!('text' in request.resource.data) || validStr(request.resource.data.text, 2000));
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // ─── AUDITORÍA, RATE LIMIT, CUOTA IA Y RECUPERACIÓN (SOLO ADMIN SDK) ────
+    match /ai_usage_daily/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /ai_usage_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /security_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /rate_limits/{bucketId} {
+      allow read, write: if false;
+    }
+
+    match /password_resets/{tokenId} {
+      allow read, write: if false;
+    }
+
+    // ─── REDENCIONES DE CUPONES (SOLO ADMIN SDK) ────────────────────────────
+    match /coupon_redemptions/{redemptionId} {
+      allow read: if isAdmin() || (isAuth() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // ─── CONSENTIMIENTOS LEGALES Y BAJAS DE CORREO (SOLO ADMIN SDK) ─────────
+    match /legal_consents/{consentId} {
+      allow read: if isAdmin() || (isAuth() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /email_unsubscribes/{entryId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /pending_role_assignments/{entryId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ─── COLECCIONES ADMINISTRATIVAS COMPARTIDAS (SchopyAdmin / Flota) ─────
+    match /routes/{routeId} {
+      allow read: if isAdmin() || (isAuth() && resource.data.driverId == request.auth.uid);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isAuth() &&
+        resource.data.driverId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt', 'currentLocation'])
+      );
+    }
+
+    match /tickets/{ticketId} {
+      allow read: if isAdmin() || isSupport() || (isAuth() && resource.data.userId == request.auth.uid);
+      allow create: if isVerified() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAdmin() || isSupport();
+      allow delete: if isAdmin();
+    }
+
+    match /campaigns/{campaignId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /audit_log/{logId} {
+      allow read: if isAdmin();
+      allow create: if isVerified()
+                    && request.resource.data.actorUid == request.auth.uid
+                    && request.resource.data.action is string;
+      allow update, delete: if false;
+    }
+
+    match /driver_locations/{driverId} {
+      allow read: if isAdmin() || isSupport() || (isAuth() && request.auth.uid == driverId);
+      allow write: if isAdmin() || (
+        isVerified() &&
+        request.auth.uid == driverId &&
+        request.resource.data.lat is number &&
+        request.resource.data.lng is number
+      );
+    }
+
+    match /commission_rules/{ruleId} {
+      allow read: if isAdmin() || isApprovedVendor() || (isVerified() && request.auth.token.role == 'vendor');
+      allow write: if isAdmin();
+    }
+
+    match /returns/{returnId} {
+      allow read: if isAdmin()
+                    || isSupport()
+                    || (isAuth() && resource.data.customerId == request.auth.uid)
+                    || (isVerified() && request.auth.token.role == 'vendor' && resource.data.vendorId == request.auth.token.vendorId);
+      allow create: if isVerified() && request.resource.data.customerId == request.auth.uid;
+      allow update: if isAdmin() || isSupport();
+      allow delete: if isAdmin();
+    }
+
+    match /shipping_zones/{zoneId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /system_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ─── DENEGACIÓN POR DEFECTO ─────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
