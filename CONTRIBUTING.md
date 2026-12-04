@@ -28,3 +28,4 @@ Please also keep these project standards in mind:
 - **Accessibility (WCAG 2.2 AA):** Use theme tokens from `src/theme/colors.js` / `src/theme/DetailTheme.js` (`>= 4.5:1` contrast) and include `alt` + `accessibilityLabel` on `<Image>` components.
 - **Privacy by default:** Keep analytics/tracking gated behind explicit consent (`src/utils/consentManager.js`).
 - **Clean diffs:** Only modify files relevant to your change and ensure no local debug logs or credentials are staged.
+
