@@ -73,6 +73,7 @@ ui-debug.log
 *-debug.log
 graphify-out/
 _design_ref/
+stitch_export/
 .tmp*/
 *.dmp
 *.raw

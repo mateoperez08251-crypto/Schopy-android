@@ -20,43 +20,41 @@ const ITEM_W = CAROUSEL_W - (SIDE_PADDING * 2);
 const SNAP_W = ITEM_W + GAP;
 const AUTO_MS = 5000;
 
+const BRAND_SLIDE_IMAGES = {
+  confianza: require('../../assets/brand/hero-confianza-rd.jpg'),
+  envio: require('../../assets/brand/hero-envio-rapido.jpg'),
+  moda: require('../../assets/brand/hero-moda-ofertas.jpg'),
+};
+
 const SLIDES = [
   {
     id: 'h1',
-    bg: '#FF6600',
-    kicker: 'Ofertas de la semana',
-    title: 'Hasta 70%\nen electrónica',
-    copy: 'TVs, teléfonos y más',
+    bg: '#BF4300',
+    localImage: BRAND_SLIDE_IMAGES.confianza,
+    kicker: 'Compra protegida · RD',
+    title: 'Tiendas reales,\nprecios claros',
+    copy: '30 días de devolución garantizada',
     cta: 'Comprar ahora',
-    emoji: '📱',
   },
   {
     id: 'h2',
-    bg: '#1A1A1A',
-    kicker: 'Envío Express',
-    title: 'Entrega\nen 24 horas',
-    copy: 'Solo en La Vega',
+    bg: '#1F1B18',
+    localImage: BRAND_SLIDE_IMAGES.envio,
+    kicker: 'Envío rápido RD',
+    title: 'Recibe seguro\nen tu puerta',
+    copy: 'Envío gratis desde RD$1,500',
     cta: 'Ver productos',
-    emoji: '🚚',
-    accent: '#FF6600',
+    accent: '#BF4300',
   },
   {
     id: 'h3',
-    bg: '#FF3B30',
-    kicker: 'Black Friday',
-    title: 'Descuentos\nmasivos',
-    copy: '24 y 25 noviembre',
-    cta: 'Ver ofertas',
-    emoji: '🛍️',
-  },
-  {
-    id: 'h4',
-    bg: '#00A86B',
-    kicker: 'Garantía',
-    title: '30 días para\ndevolver',
-    copy: 'Sin preguntas',
-    cta: 'Conocer más',
-    emoji: '🛡️',
+    bg: '#FFF3EC',
+    localImage: BRAND_SLIDE_IMAGES.moda,
+    kicker: 'Moda & Lifestyle',
+    title: 'Novedades que\nvan contigo',
+    copy: 'Estilo fresco sin cargos ocultos',
+    cta: 'Descubrir',
+    darkText: true,
   },
 ];
 
@@ -283,24 +281,51 @@ const HeroCarousel = ({ slides = SLIDES, onPress }) => {
                 </View>
               ) : (
                 <>
-                  <View style={styles.deco1} />
-                  <View style={styles.deco2} />
-                  <View style={styles.left}>
-                    <View style={[styles.kickerWrap, s.accent && { backgroundColor: 'rgba(255,107,0,0.25)' }]}>
-                      <Text style={[styles.kicker, s.accent && { color: s.accent }]}>{s.kicker}</Text>
+                  {s.localImage ? (
+                    <Image
+                      source={s.localImage}
+                      style={StyleSheet.absoluteFillObject}
+                      resizeMode="cover"
+                      accessible={true}
+                      accessibilityRole="image"
+                      accessibilityLabel={s.title || s.name || 'Promoción oficial Schopy'}
+                      alt={s.title || s.name || 'Promoción oficial Schopy'}
+                    />
+                  ) : (
+                    <>
+                      <View style={styles.deco1} />
+                      <View style={styles.deco2} />
+                    </>
+                  )}
+                  <View style={[styles.left, s.localImage && { maxWidth: '58%' }]}>
+                    <View style={[
+                      styles.kickerWrap,
+                      s.accent && { backgroundColor: 'rgba(191,67,0,0.28)' },
+                      s.darkText && { backgroundColor: 'rgba(191,67,0,0.14)' },
+                    ]}>
+                      <Text style={[
+                        styles.kicker,
+                        s.darkText && { color: '#993500' },
+                      ]}>{s.kicker}</Text>
                     </View>
-                    <Text style={styles.title}>{s.title}</Text>
-                    <Text style={styles.copy}>{s.copy}</Text>
-                    <View style={[styles.cta, s.accent && { backgroundColor: s.accent }]}>
-                      <Text style={[styles.ctaLabel, s.accent && { color: '#fff' }]}>{s.cta}</Text>
+                    <Text style={[styles.title, s.darkText && { color: '#1F1F1F' }]}>{s.title}</Text>
+                    <Text style={[styles.copy, s.darkText && { color: '#4A4A4A' }]}>{s.copy}</Text>
+                    <View style={[
+                      styles.cta,
+                      (s.accent || s.darkText) && { backgroundColor: '#BF4300' },
+                    ]}>
+                      <Text style={[
+                        styles.ctaLabel,
+                        (s.accent || s.darkText) && { color: '#fff' },
+                      ]}>{s.cta}</Text>
                       <Ionicons
                         name="arrow-forward"
                         size={11}
-                        color={s.accent ? '#fff' : s.bg}
+                        color={(s.accent || s.darkText) ? '#fff' : '#BF4300'}
                       />
                     </View>
                   </View>
-                  <Text style={styles.emoji}>{s.emoji}</Text>
+                  {!s.localImage && !!s.emoji && <Text style={styles.emoji}>{s.emoji}</Text>}
                 </>
               )}
             </TouchableOpacity>

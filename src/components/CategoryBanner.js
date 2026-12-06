@@ -7,6 +7,14 @@ import { spacing, radius } from '../theme/spacing';
 import { useStore } from '../store/useStore';
 import OptimizedImage from './OptimizedImage';
 
+const LOCAL_CATEGORY_BANNERS = {
+  'Electrónica': require('../../assets/brand/tile-ofertas.jpg'),
+  'Moda': require('../../assets/brand/tile-moda.jpg'),
+  'Hogar': require('../../assets/brand/tile-hogar.jpg'),
+  'Belleza': require('../../assets/brand/tile-belleza.jpg'),
+  'Juguetes': require('../../assets/brand/hero-confianza-rd.jpg'),
+};
+
 const CategoryBanner = ({ category }) => {
   const {
     colors: colors
@@ -23,7 +31,8 @@ const CategoryBanner = ({ category }) => {
 
   const subs = parentCat ? rawCategories.filter(c => c.parentId === parentCat.id).map(c => c.name) : [];
   const subText = subs.length > 0 ? subs.slice(0, 3).join(', ') + (subs.length > 3 ? ' y más' : '') : (parentCat?.description || 'Explora esta categoría');
-  const imageUrl = parentCat?.imageUrl || `https://picsum.photos/seed/${category}cat/600/240`;
+  const remoteImageUrl = parentCat?.imageUrl || null;
+  const localBanner = LOCAL_CATEGORY_BANNERS[category] || LOCAL_CATEGORY_BANNERS['Moda'];
   // Mapeamos el icon de react-icons a ionicons aproximado
   const ioniconMap = {
     'bag': 'cart',
@@ -36,12 +45,24 @@ const CategoryBanner = ({ category }) => {
 
   return (
     <View style={styles.card}>
-      <OptimizedImage
-        uri={imageUrl}
-        alt={`Banner de categoría ${category}`}
-        width={800}
-        style={styles.img}
-      />
+      {remoteImageUrl ? (
+        <OptimizedImage
+          uri={remoteImageUrl}
+          alt={`Banner de categoría ${category}`}
+          width={800}
+          style={styles.img}
+        />
+      ) : (
+        <Image
+          source={localBanner}
+          style={styles.img}
+          resizeMode="cover"
+          accessible={true}
+          accessibilityRole="image"
+          accessibilityLabel={`Banner de categoría ${category}`}
+          alt={`Banner de categoría ${category}`}
+        />
+      )}
       <View style={styles.overlay} />
       <View style={styles.content}>
         <View style={styles.iconWrap}>

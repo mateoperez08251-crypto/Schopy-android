@@ -16,15 +16,42 @@ const SIDE_PADDING = PEEK + GAP;
 const SLIDE_W = CAROUSEL_W - (SIDE_PADDING * 2);
 const SNAP_W = SLIDE_W + GAP;
 
+const BRAND_BANNERS = {
+  confianza: require('../../assets/brand/hero-confianza-rd.jpg'),
+  envio: require('../../assets/brand/hero-envio-rapido.jpg'),
+  moda: require('../../assets/brand/hero-moda-ofertas.jpg'),
+};
+
 const FALLBACK = [
   {
-    id: 'f1',
-    bg: '#FF6B00',
-    kicker: 'Nueva colección',
-    title: 'Alta calidad\nen moda',
-    copy: 'Estilo dominicano',
-    cta: 'Ver ahora',
-    emoji: '👟',
+    id: 'h1',
+    bg: '#BF4300',
+    localImage: BRAND_BANNERS.confianza,
+    kicker: 'Compra protegida · RD',
+    title: 'Tiendas reales,\nprecios claros',
+    copy: '30 días de devolución garantizada',
+    cta: 'Explorar ahora',
+    darkText: false,
+  },
+  {
+    id: 'h2',
+    bg: '#1F1B18',
+    localImage: BRAND_BANNERS.envio,
+    kicker: 'Envío rápido RD',
+    title: 'Recibe seguro\nen tu puerta',
+    copy: 'Envío gratis desde RD$1,500',
+    cta: 'Ver ofertas',
+    darkText: false,
+  },
+  {
+    id: 'h3',
+    bg: '#FFF3EC',
+    localImage: BRAND_BANNERS.moda,
+    kicker: 'Moda & Lifestyle',
+    title: 'Novedades que\nvan contigo',
+    copy: 'Estilo fresco sin cargos ocultos',
+    cta: 'Descubrir',
+    darkText: true,
   },
 ];
 
@@ -293,7 +320,9 @@ const HeroPromoCarousel = ({ onPress }) => {
       >
         {displaySlides.map((s, i) => {
           const isImg = !!s.imageUrl && !s.bg;
+          const hasLocalBg = !!s.localImage;
           const bg = s.bg || colors.primary;
+          const isDarkText = !!s.darkText;
 
           return (
             <TouchableOpacity
@@ -302,8 +331,21 @@ const HeroPromoCarousel = ({ onPress }) => {
               onPress={() => onPress?.(s)}
               style={[styles.card, { width: SLIDE_W, backgroundColor: isImg ? '#111' : bg }]}
             >
-              {/* Decorative circles */}
-              {!isImg && (
+              {/* Local unified brand hero photo */}
+              {hasLocalBg && (
+                <Image
+                  source={s.localImage}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                  accessible={true}
+                  accessibilityRole="image"
+                  accessibilityLabel={s.title || s.name || 'Banner oficial Schopy'}
+                  alt={s.title || s.name || 'Banner oficial Schopy'}
+                />
+              )}
+
+              {/* Decorative circles (solo para slides de color plano sin foto) */}
+              {!isImg && !hasLocalBg && (
                 <>
                   <View style={styles.circle1} />
                   <View style={styles.circle2} />
@@ -311,7 +353,7 @@ const HeroPromoCarousel = ({ onPress }) => {
               )}
 
               {isImg ? (
-                /* Full image banner */
+                /* Full image banner from Firestore */
                 <>
                   <Image
                     source={{ uri: s.imageUrl }}
@@ -324,45 +366,77 @@ const HeroPromoCarousel = ({ onPress }) => {
                   />
                 </>
               ) : (
-                /* Color + text layout */
+                /* Photo + text or color + text layout */
                 <>
                   {/* Left: text content */}
-                  <View style={styles.left}>
+                  <View style={[styles.left, hasLocalBg && { maxWidth: '58%' }]}>
                     {!!s.kicker && (
-                      <View style={styles.kickerPill}>
-                        <Text style={styles.kickerText}>{s.kicker.toUpperCase()}</Text>
+                      <View style={[
+                        styles.kickerPill,
+                        isDarkText && { backgroundColor: 'rgba(191,67,0,0.14)' },
+                      ]}>
+                        <Text style={[
+                          styles.kickerText,
+                          isDarkText && { color: '#993500' },
+                        ]}>
+                          {s.kicker.toUpperCase()}
+                        </Text>
                       </View>
                     )}
-                    <Text style={styles.title} numberOfLines={3}>{s.title || s.name}</Text>
+                    <Text
+                      style={[styles.title, isDarkText && { color: '#1F1F1F' }]}
+                      numberOfLines={3}
+                    >
+                      {s.title || s.name}
+                    </Text>
                     {!!s.copy && (
-                      <Text style={styles.copy} numberOfLines={1}>{s.copy}</Text>
+                      <Text
+                        style={[styles.copy, isDarkText && { color: '#4A4A4A' }]}
+                        numberOfLines={2}
+                      >
+                        {s.copy}
+                      </Text>
                     )}
                     <TouchableOpacity
-                      style={styles.ctaBtn}
+                      style={[
+                        styles.ctaBtn,
+                        isDarkText && { backgroundColor: '#BF4300' },
+                      ]}
                       activeOpacity={0.85}
                       onPress={() => onPress?.(s)}
                     >
-                      <Text style={[styles.ctaLabel, { color: bg }]}>{s.cta || 'Ver ahora'}</Text>
-                      <Ionicons name="arrow-forward" size={11} color={bg} />
+                      <Text style={[
+                        styles.ctaLabel,
+                        { color: isDarkText ? '#fff' : (bg === '#1F1B18' ? '#1F1B18' : '#BF4300') },
+                      ]}>
+                        {s.cta || 'Ver ahora'}
+                      </Text>
+                      <Ionicons
+                        name="arrow-forward"
+                        size={11}
+                        color={isDarkText ? '#fff' : (bg === '#1F1B18' ? '#1F1B18' : '#BF4300')}
+                      />
                     </TouchableOpacity>
                   </View>
 
-                  {/* Right: emoji or product image */}
-                  <View style={styles.right}>
-                    {s.image ? (
-                      <Image
-                        source={s.image}
-                        style={styles.productImg}
-                        resizeMode="contain"
-                        accessible={true}
-                        accessibilityRole="image"
-                        accessibilityLabel={s.title || s.name || 'Producto promocional'}
-                        alt={s.title || s.name || 'Producto promocional'}
-                      />
-                    ) : (
-                      <Text style={styles.emoji}>{s.emoji || '🛍️'}</Text>
-                    )}
-                  </View>
+                  {/* Right: solo si NO es foto full-bleed */}
+                  {!hasLocalBg && (
+                    <View style={styles.right}>
+                      {s.image ? (
+                        <Image
+                          source={s.image}
+                          style={styles.productImg}
+                          resizeMode="contain"
+                          accessible={true}
+                          accessibilityRole="image"
+                          accessibilityLabel={s.title || s.name || 'Producto promocional'}
+                          alt={s.title || s.name || 'Producto promocional'}
+                        />
+                      ) : (
+                        <Text style={styles.emoji}>{s.emoji || '🛍️'}</Text>
+                      )}
+                    </View>
+                  )}
                 </>
               )}
             </TouchableOpacity>

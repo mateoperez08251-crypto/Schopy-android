@@ -1,677 +1,124 @@
-# Schopy — Documento de Diseno Completo
+# Design System: Schopy
 
-> E-commerce mobile app (React Native + Expo) orientada al mercado dominicano.
-> Marketplace de moda, calzado, accesorios y lifestyle con soporte IA integrado.
-
----
-
-## 1. Vision del Producto
-
-**Schopy** es una app de compras mobile-first que combina:
-- Marketplace multi-vendedor (tiendas locales dominicanas)
-- Estetica premium (warm neutrals + coral-orange accent)
-- Soporte al cliente con IA (Claude) integrado
-- Localizacion dominicana (RD$, ITBIS 18%, provincias)
+**Product:** Schopy — Mobile-First Multi-Vendor E-Commerce Marketplace (Dominican Republic & LATAM)  
+**Platform:** React Native / Expo (`com.schopy.app`) + Responsive Web (`https://schopy.web.app`)  
+**Accessibility Standard:** WCAG 2.2 Level AA calibrated across Light and Dark themes
 
 ---
 
-## 2. Arquitectura Tecnica
+## 1. Visual Theme & Atmosphere
 
-### Stack
-| Capa | Tecnologia |
-|------|-----------|
-| Framework | React Native + Expo SDK 51 |
-| Navegacion | React Navigation 6 (Tab + Stack) |
-| Estado global | Zustand (persist con AsyncStorage) |
-| Backend/DB | Firebase Firestore |
-| Auth | Firebase Auth |
-| IA Soporte | Claude API (via `claudeApi.js`) |
-| Estilos | StyleSheet nativo (sin Tailwind) |
-| Iconos | Ionicons (@expo/vector-icons) |
-| Haptics | expo-haptics |
+Schopy blends **warm Latin-American marketplace energy** with **clean editorial clarity**. Rather than sterile pure gray-on-white e-commerce templates, the Light interface rests on a **Warm Alabaster Sand** canvas (`#F7F5F2`) paired with **Crisp Porcelain White** cards (`#FFFFFF`) and hairline **Sandstone** borders (`#E2DDD7`). Primary interactions and promotional focal points are anchored in **Burnt Terracotta Orange** (`#BF4300`), calibrated specifically to exceed WCAG AA contrast (`>= 4.5:1`) with pure white text and over the warm sand canvas.
 
-### Estructura de Carpetas
-
-```
-src/
-  screens/          # 33 pantallas
-  components/       # 53 componentes (+ subdirectorios)
-    product-detail/ # ProductGallery, ProductReviews, ProductSpecs, ProductBottomBar
-    checkout/       # AddressHeader, CheckoutItemCard, DeliveryGuarantee, PaymentMethodSelector, PriceSummary
-  config/           # firebaseConfig, constants, claudeConfig, supportKnowledge
-  data/             # mockProducts, mockUser
-  middleware/       # apiMiddleware, authGuard, security, sessionManager
-  navigation/       # AppNavigator (unico archivo)
-  repositories/     # ChatRepository, BannerRepository
-  store/
-    useStore.js     # Store principal
-    slices/         # 7 slices: auth, cart, products, user, settings, orders, security
-  theme/            # colors, spacing, typography, ThemeProvider, DetailTheme
-  utils/            # secureStorage, validators, firebaseErrors, claudeApi, searchAI, geo, usersDb
-```
+The atmosphere is **energetic, trustworthy, tactile, and uncluttered**:
+- **Surfaces & Depth:** Subtle whisper-soft warm shadows (`rgba(26, 16, 8, 0.06)`–`0.12`) paired with hairline borders (`1px`) and translucent frosted-glass bars (`rgba(255, 255, 255, 0.92)`), giving cards physical separation without visual noise.
+- **Navigation Feel:** Anchored by a floating translucent pill-shaped bottom dock (`76px` height, `28px` glass corner radius) with an elevated circular Cart FAB protruding above the bar (`-32px` top offset) in Burnt Terracotta.
+- **Dual Theme Support:** Light Mode is the flagship storefront look; Dark Mode shifts seamlessly to **Carbon Charcoal** (`#121212`) with **Graphite** cards (`#1E1E1E`) and **Warm Apricot** (`#FF8A50`) highlights for comfortable low-light browsing.
 
 ---
 
-## 3. Sistema de Diseno
+## 2. Color Palette & Roles
 
-### 3.1 Paleta de Colores
+### Light Mode (Primary Storefront Palette)
 
-**Light Mode:**
-| Token | Valor | Uso |
-|-------|-------|-----|
-| `primary` | `#FF6600` | CTAs, badges, iconos activos |
-| `primarySoft` | `#FFF3EC` | Fondos de banners suaves |
-| `primaryGlow` | `rgba(255,122,61,0.18)` | Glows y acentos sutiles |
-| `background` | `#F7F5F2` | Fondo general (warm off-white) |
-| `surface` | `#FFFFFF` | Cards, modales |
-| `surfaceGlass` | `rgba(255,255,255,0.82)` | Glassmorphism |
-| `surfaceElevated` | `#FDFDFC` | Cards elevadas |
-| `text` | `#2C2C2C` | Texto principal (deep charcoal) |
-| `textSecondary` | `#5A5A5A` | Texto secundario |
-| `textMuted` | `#6D6D6D` | Labels, placeholders |
-| `textLight` | `#9B9590` | Hints, iconos inactivos |
-| `border` | `#EDE9E4` | Bordes de cards |
-| `borderStrong` | `#D8D2CC` | Bordes enfatizados |
-| `success` | `#2EAE6D` | Estados exitosos |
-| `danger` | `#FF6B6B` | Errores, eliminacion |
-| `dangerStrong` | `#E84040` | Alertas criticas |
-| `warning` | `#F5A623` | Alertas |
-| `gold` | `#D4A843` | Premium/loyalty |
-| `purple` | `#7B5CFA` | Acentos especiales |
-| `overlay` | `rgba(28,24,20,0.55)` | Modales overlay |
+#### Brand & Accent
+* **Burnt Terracotta Orange (`#BF4300`):** Primary brand color. Used for primary CTAs, active category squircles, discount pill badges, active bottom nav center Cart button, and key highlights (`5.23:1` contrast with `#FFFFFF`, `4.80:1` over `#F7F5F2`).
+* **Deep Ember Terracotta (`#993500`):** Pressed/active state for primary buttons and active center Cart dock button.
+* **Warm Apricot Wash (`#FFF3EC`):** Soft background tint for active navigation icon halos, promotional banners, and highlighted badges.
+* **Peach Silk (`#FFFAF7`):** Ultra-light warm tint for featured containers and secondary callout surfaces.
+* **Soft Terracotta Border (`#FFE6D6`):** Delicate warm border accent for tinted notice boxes and coupons.
+* **Terracotta Glow (`rgba(191, 67, 0, 0.18)`):** Subtle ambient shadow/glow behind primary action elements.
 
-**Dark Mode:** Paleta invertida completa (`darkColors`). Primary sube a `#FF7A3D` para mayor visibilidad. Backgrounds: `#121212` base, `#1E1E1E` surface.
+#### Neutrals & Surfaces
+* **Warm Alabaster Sand (`#F7F5F2`):** Primary app background canvas, softening glare compared to stark `#FFFFFF`.
+* **Pure Porcelain White (`#FFFFFF`):** Elevated cards (`ProductCard`, modals, search bar, category chips) and primary contrast ink on colored CTAs (`#FFFFFF`).
+* **Frosted Ivory Glass (`rgba(255, 255, 255, 0.92)`):** Floating Bottom Navigation dock and circular wishlist heart overlay buttons on product photos.
+* **Ivory Mist (`#FDFDFC`):** Elevated modal sheets and sticky headers.
+* **Stone Sand (`#F0EDEA`):** Recessed image placeholders (`ProductCard` photo backdrop before/during load) and skeleton shimmer base.
+* **Obsidian Charcoal (`#1F1F1F`):** Primary headings, body text, and product prices (`>= 5.0:1` contrast).
+* **Slate Charcoal (`#4A4A4A`):** Secondary descriptions, inactive icon outlines, and metadata.
+* **Muted Ash (`#595959`):** Helper captions, review counts, sold counts, and search placeholders.
+* **Warm Taupe (`#6E6862`):** Struck-through original prices (`text-decoration: line-through`).
+* **Dusty Stone (`#66615B`):** Inactive bottom navigation labels and subtle metadata.
+* **Sandstone Hairline (`#E2DDD7`):** Default `1px` borders on inputs, search pills, and category icon tiles.
+* **Warm Clay Border (`#B8B0A8`):** Emphasized outlines and focused input strokes.
+* **Silk Divider (`#EFECE8`):** Subtle `1px` borders around product cards and list dividers.
 
-### 3.2 Tipografia
+#### Semantic & Merchandising Accents
+* **Emerald Trust Green (`#1B7A46`):** Verified store trust, order delivered state, free-shipping confirmations, and success alerts.
+* **Mint Soft (`#E8F8F0`):** Background wash for verified/success badges.
+* **Amber Ochre (`#9E5A00`):** Star ratings (`star` icons), pending warnings, and medium alerts.
+* **Cream Gold (`#FFF8EC`):** Background wash for warning callouts.
+* **Crimson Alert (`#C92A2A` / `#B91C1C`):** Flash-sale countdown timers, active filter count badge, error alerts, and filled favorite hearts (`#B91C1C`).
+* **Blush Error (`#FFF1F1`):** Destructive action or error banner backdrop.
+* **Royal Violet (`#5B3FD9` / `#7B5CFA`):** Featured top-store merchandising badge (`¡TIENDA DURA!`) and loyalty tiers.
+* **Warm Honey Gold (`#9E7416`):** Gold loyalty tier and premium highlights.
+* **Best-Seller Coral Gradient (`#FF6B6B` -> `#FF8E53`):** Horizontal micro-badge (`MÁS VENDIDO`) on high-velocity products (`>= 20` sold).
+* **Warm Espresso Shadow (`#1A1008`):** Base tint for soft shadows (`0.06` soft, `0.12` medium) and modal backdrop overlays (`rgba(28, 24, 20, 0.65)`).
 
-| Token | Size | Weight | Uso |
-|-------|------|--------|-----|
-| `h1` | 22px | 700 | Titulos de pantalla |
-| `h2` | 18px | 700 | Titulos de seccion |
-| `title` | 16px | 700 | Subtitulos, card titles |
-| `body` | 14px | 400 | Texto general |
-| `small` | 12px | 400 | Labels, captions |
-| `price` | 15px | 700 | Precios |
-
-Familia: System (iOS) / Roboto (Android).
-
-### 3.3 Espaciado y Radios
-
-**Spacing:**
-| Token | Valor |
-|-------|-------|
-| `xs` | 4px |
-| `sm` | 8px |
-| `md` | 16px |
-| `lg` | 24px |
-| `xl` | 32px |
-| `xxl` | 48px |
-
-**Radius:**
-| Token | Valor | Uso |
-|-------|-------|-----|
-| `sm` | 10px | Botones pequenos, chips |
-| `md` | 16px | Inputs, badges |
-| `card` | 24px | Cards principales |
-| `pill` | 50px | Pills, CTAs grandes |
-| `glass` | 28px | Elementos glassmorphism |
-
-**Layout:**
-- `bottomNavHeight`: 76px
-- `screenPadding`: 20px
-
-### 3.4 Elevacion y Sombras
-
-| Token | Valor |
-|-------|-------|
-| `shadowSoft` | `rgba(26,16,8,0.06)` |
-| `shadowMedium` | `rgba(26,16,8,0.12)` |
-| `surfaceGlass` | `rgba(255,255,255,0.82)` |
-| `glassBorder` | `rgba(255,255,255,0.45)` |
-
-Estetica glass/acrilica en BottomNav y modales.
+### Dark Mode (Supported Alternate Theme)
+* **Canvas & Surfaces:** Deep Carbon (`#121212`) canvas, Dark Graphite (`#1E1E1E`) cards, Frosted Charcoal (`rgba(30, 30, 30, 0.92)`) floating dock, Elevated Slate (`#2C2C2C`) sheets, Recessed Obsidian (`#181818`) media backdrops.
+* **Accents & Text:** Deep Terracotta (`#C44500`) primary CTAs paired with Luminous Apricot (`#FF8A50`, `8.03:1` over `#121212`) for text links/focus accents, Crisp Snow (`#F5F5F5`) headings, Soft Silver (`#D6D6D6`) body copy, Muted Gray (`#B3B3B3`) labels, Graphite Hairline (`#383838`) borders.
+* **Semantic Dark:** Emerald (`#2EA043`), Amber (`#D97706`), Coral Red (`#F85149`), Soft Violet (`#A38BFD`).
 
 ---
 
-## 4. Navegacion
+## 3. Typography Rules
 
-### 4.1 Flujo de Auth
+Schopy uses **Inter** across all screens (`Inter_400Regular`, `Inter_500Medium`, `Inter_600SemiBold`, `Inter_700Bold`, bundled via `@expo-google-fonts/inter`), falling back gracefully to `Roboto` on Android and `System` on iOS/Web.
 
-```
-[No logueado]
-  Login ──> Register
-         ──> ForgotPassword
-
-[Logueado]
-  Tabs ──> (todas las pantallas stack)
-```
-
-Session middleware: token refresh cada 55 min, logout automatico por expiracion.
-
-### 4.2 Bottom Navigation (5 tabs)
-
-| Tab | Icono | Label | Pantalla |
-|-----|-------|-------|----------|
-| Inicio | `home` / `home-outline` | Inicio | HomeScreen |
-| Explorar | `compass` / `compass-outline` | Explorar | ShoppingScreen |
-| Carrito | `bag-handle` / `bag-handle-outline` | Carrito | CartScreen (badge count) |
-| Pedidos | `cube` / `cube-outline` | Pedidos | OrdersScreen |
-| Perfil | `person` / `person-outline` | Perfil | AccountScreen |
-
-BottomNav custom con glassmorphism, badge naranja en carrito, gap dinamico con `insets.bottom`.
-
-### 4.3 Mapa de Pantallas Completo (33 pantallas)
-
-```
-AUTH (no logueado):
-  LoginScreen
-  RegisterScreen
-  ForgotPasswordScreen
-
-TABS (logueado):
-  HomeScreen
-  ShoppingScreen
-  CartScreen
-  OrdersScreen
-  AccountScreen
-
-PRODUCTO:
-  DetailScreen              # Detalle de producto
-  SearchScreen              # Busqueda full-screen (animation: fade)
-  SearchResultsScreen       # Resultados (animation: slide_from_bottom)
-
-CHECKOUT:
-  CheckoutScreen            # Proceso de pago
-  OrderConfirmationScreen   # Confirmacion post-compra (gestureEnabled: false)
-
-PERFIL / CONFIG:
-  ConfigScreen              # Configuracion general
-  ProfileSettingsScreen     # Editar perfil
-  AddressesScreen           # Direcciones guardadas
-  NotificationsScreen       # Centro de notificaciones
-  NotificationsSettingsScreen # Config notificaciones
-  SecuritySettingsScreen    # Seguridad (password, 2FA)
-  LanguageCurrencyScreen    # Idioma y moneda
-  MySizesScreen             # Guia de tallas personal
-  CouponsScreen             # Cupones disponibles
-  WishlistScreen            # Lista de deseos
-
-SOPORTE:
-  SupportScreen             # Hub de soporte
-  SupportChatScreen         # Chat IA (Claude)
-  TicketsScreen             # Historial de tickets
-  VendorChatScreen          # Chat con vendedor
-
-MARKETPLACE:
-  StoreProfileScreen        # Perfil de tienda/vendedor
-
-LEGAL:
-  TermsScreen               # Terminos y condiciones
-  PoliciesScreen            # Politicas
-  GuaranteePolicyScreen     # Garantias (animation: slide_from_bottom)
-
-ADMIN:
-  AdminAIChatScreen         # Chat IA admin
-```
-
-Animaciones: `slide_from_right` por defecto, excepciones anotadas arriba.
+* **Display / Screen Headings (`h1`):** `22px`, Bold (`700`), tight natural tracking, Obsidian Charcoal (`#1F1F1F`). Used for top greetings, category/screen titles, and hero callouts.
+* **Section Headers (`h2`):** `18px`, Bold (`700`), Obsidian Charcoal (`#1F1F1F`). Used for feed sections (*Ofertas con Descuento*, *Recomendados*, *Catálogo*).
+* **Card & Component Titles (`title`):** `16px`, Bold (`700`), Obsidian Charcoal (`#1F1F1F`).
+* **Product Prices (`price`):** `15px`, Bold (`700`), high-contrast Obsidian Charcoal (`#1F1F1F`), paired inline with struck-through original prices (`12px`, `#6E6862`).
+* **Body Copy & Inputs (`body`):** `14px`, Regular (`400`) or Medium (`500`), `#1F1F1F` for primary content and `#4A4A4A` / `#595959` for secondary copy and search placeholders.
+* **Captions & Metadata (`small`):** `12px`, Regular (`400`) or SemiBold (`600`), `#595959` (ratings, sold counts, order timestamps).
+* **Micro Labels & Badges:** `11px` Bold/ExtraBold (`700`–`800`) for discount pills (`-25%`), category labels, bottom nav labels (`11px`, `600`/`700`), and `9px`–`10px` ExtraBold uppercase for compact merchandising pills (`MÁS VENDIDO`, `¡TIENDA DURA!`).
 
 ---
 
-## 5. Pantallas — Diseno Detallado
+## 4. Component Stylings
 
-### 5.1 HomeScreen (Inicio)
-
-**Layout:** ScrollView vertical con pull-to-refresh.
-
-**Secciones (orden top-to-bottom):**
-1. **Header** — Saludo dinamico (`greetingByHour()`: Buenos dias/tardes/noches), avatar usuario (inicial como fallback), nombre, icono notificaciones
-2. **HudLocation** — Ubicacion de entrega actual
-3. **ActiveOrderBanner** — Banner de pedido activo con stepper (si existe)
-4. **SearchBar** — Barra de busqueda con icono filtro + badge de filtros activos
-5. **CategoryChipsRow** — Pills horizontales de categorias (default: "Todo")
-6. **SubcategoryPills** — Sub-filtros contextuales por categoria
-7. **HeroCarousel** — Carousel principal de banners hero (auto-play)
-8. **OfertasLocasHero** — Banner animado "Ofertas Locas"
-9. **FlashSalesRow** — Row horizontal con countdown timer (`formatTime()`)
-10. **PromoBannerPair** — Par de banners promocionales side-by-side
-11. **HeroPromoCarousel** — Segundo carousel promocional
-12. **CategoryBanner** — Banner de categoria destacada
-13. **DynamicBanner** — Banners dinamicos desde Firestore
-14. **SectionHeader + ProductCard grid** — Grid de productos 2 columnas
-15. **RecentlyViewedRow** — Vistos recientemente (horizontal scroll)
-16. **GuaranteeBanner** — Banner de garantias de compra
-
-**Interacciones:**
-- Pull-to-refresh → skeleton loading (SkeletonProductGrid, SkeletonBanner)
-- Filtros avanzados via FilterModal
-- Tap en producto → DetailScreen + `pushRecentlyViewed()`
-- Tap en search → SearchScreen + `trackSearch()`
-- Haptic feedback en interacciones
-
-### 5.2 ShoppingScreen (Explorar)
-
-**Layout:** FlatList con header complejo.
-
-**Secciones:**
-1. **SearchBar** con badge de filtros activos
-2. **CategorySidebar** — Sidebar vertical de categorias (siempre visible, izquierda)
-3. **OrangeBanner** — Banner promocional naranja
-4. **ProductCard grid** — Grid 2 columnas con triple filtrado: categoria + busqueda + filtros avanzados
-5. **FilterModal** — Modal con filtros: precio min/max, talla, rating, envio gratis, descuento
-
-**Estado:** Pull-to-refresh, skeleton loading, parametro de busqueda via route params.
-
-### 5.3 DetailScreen (Detalle de Producto)
-
-**Layout:** ScrollView con bottom bar fija.
-
-**Secciones:**
-1. **ProductGallery** — Carousel de imagenes con zoom/pan (PanResponder), indicador de pagina
-2. **Info basica** — Nombre, precio actual, precio original tachado, % descuento, rating stars, reviews count
-3. **Selector de variantes** — Talla, color, material, rodada, etc. (DIM_LABELS dinamicos, via VariantModal)
-4. **Guia de tallas** — Tabla XS-XXL con conversion Dominicano/US/EU
-5. **ProductSpecs** — Especificaciones tecnicas del producto
-6. **ProductReviews** — Reviews con avatars, rating stars, imagenes adjuntas, likes, fechas
-7. **Productos relacionados** — Row horizontal de productos similares
-8. **ProductBottomBar** — Barra fija inferior: boton wishlist + agregar al carrito + comprar ahora
-
-**Modales:**
-- VariantModal — Seleccion de variante con dimensiones dinamicas
-- ShippingInfoModal — Info de envio y tiempos
-- ReviewsModal — Vista expandida de todas las reviews
-- PolicyModal — Politicas del producto/tienda
-
-**Data:** Producto cargado desde Firestore via `getDoc(doc(db, ...))`.
-
-### 5.4 CartScreen (Carrito)
-
-**Componentes:**
-- Lista de **CartItem** — Imagen, nombre, variante seleccionada, controles qty (+/-), precio, boton eliminar
-- **CartModal** — Vista rapida mini-cart accessible desde cualquier pantalla
-- Resumen de precios (subtotal, envio, impuesto)
-- CTA "Ir al Checkout"
-
-### 5.5 CheckoutScreen
-
-**Secciones (scroll):**
-1. **RotatingBanner** — 3 mensajes rotativos (3.5s): seguridad, sin cargos importacion, devoluciones gratis
-2. **AddressHeader** — Direccion de envio (detecta provincia auto via `detectarProvincia()`)
-3. **CheckoutItemCard** — Lista compacta de items del carrito
-4. **PaymentMethodSelector** — Metodos de pago con logos de procesadores
-5. **Campo de cupon** — Input para codigo de descuento
-6. **DeliveryGuarantee** — Iconos + texto de garantias de entrega
-7. **PriceSummary** — Subtotal, envio ($5.98 USD o gratis si >= RD$1,500), ITBIS 18%, total final
-8. **CTA Confirmar** — Boton principal de confirmacion con ActivityIndicator
-
-### 5.6 OrdersScreen (Pedidos)
-
-**Secciones:**
-1. **Status chips horizontales** — Todos, Procesando, Enviado, Entregado, Devolucion
-2. **Lista de ordenes** — Card por orden: thumbnail, titulo, qty, total, fecha, nombre tienda, status badge con color
-3. **EmptyState** — Icono + "No tienes pedidos" + CTA explorar
-4. **GuaranteeBanner** — Garantias de compra
-
-Tap en orden → **OrderDetailScreen** con **OrderStepper** (stepper visual con Pulse animation, STATUS_TO_INDEX mapping).
-
-### 5.7 AccountScreen (Perfil)
-
-**Secciones:**
-1. **Header usuario** — Avatar circular (foto o inicial como fallback), nombre, email
-2. **Order status chips** — Grid de chips rapidos: Procesando, Enviando, Entregado, Devoluciones, Cancelados (cada uno con icono)
-3. **ActivityCards** — Tarjetas de actividad reciente (Pill component)
-4. **WalletCards** — Saldo disponible, puntos acumulados, cupones activos
-5. **Marcas favoritas** — Row horizontal con imagenes de marcas
-6. **Tallas guardadas** — Pills con tallas del usuario
-7. **QuickSupport** — Card de acceso rapido a soporte
-8. **Menu de navegacion** — Lista de opciones hacia Config, Direcciones, Seguridad, etc.
-
-### 5.8 SupportChatScreen (Chat IA)
-
-**Interfaz tipo mensajeria:**
-- Burbujas de chat (bot izquierda, usuario derecha)
-- **Quick replies** — Botones de respuestas rapidas sugeridas (desde `supportKnowledge.js`)
-- **Input** con boton de envio de imagenes (expo-image-picker) + texto
-- **Indicador "escribiendo"** con ActivityIndicator
-- **Escalacion automatica** a humano despues de 5 respuestas bot (`MAX_BOT_RESPONSES`)
-- **Rating modal** post-conversacion
-- **Persistencia** completa en Firestore via `ChatRepository`
-- **System prompt** configurable via `claudeConfig.js`
-
-Soporta retomar tickets existentes (param `ticket`) y mensajes pre-cargados (param `preMessage`).
-
-### 5.9 SearchScreen / SearchResultsScreen
-
-- **SearchScreen** — Full-screen (fade animation): historial de busquedas guardado, sugerencias contextuales
-- **SearchResultsScreen** — Grid de resultados (slide_from_bottom): BottomSheet con filtros, ordenamiento
-
-### 5.10 Pantallas de Configuracion
-
-| Pantalla | Contenido |
-|----------|-----------|
-| ConfigScreen | Lista opciones + ChangelogModal + DeleteAccountSheet + LogoutSheet |
-| ProfileSettingsScreen | Editar nombre, email, foto (con validacion `MAX_TEXT_FIELD`) |
-| AddressesScreen | CRUD de direcciones de envio |
-| SecuritySettingsScreen | Cambiar password, opciones de seguridad |
-| NotificationsSettingsScreen | Toggles por tipo de notificacion |
-| LanguageCurrencyScreen | Selector idioma (LANGUAGES[]) + moneda (CURRENCIES[]) |
-| MySizesScreen | Tabla conversiones (SIZE_CATEGORIES[] + CONVERSIONS[]) |
-| CouponsScreen | Lista de cupones disponibles y usados |
+* **Search Bar & Filter Action:**
+  * **Search Input:** Pill-shaped (`50px` radius), Crisp Porcelain White (`#FFFFFF`) background, `1px` Sandstone border (`#E2DDD7`), `16px` horizontal padding, `12px` vertical padding. Features a rotating animated smart placeholder suggesting recent searches, favorite brands, or products.
+  * **Filter Square Button:** Companion `44x44px` softly rounded square (`16px` radius) beside the search pill. White (`#FFFFFF`) with Sandstone border when inactive; solid Burnt Terracotta (`#BF4300`) with white icon and Crimson top-right count badge (`#B91C1C`) when filters are active.
+* **Category Chips Row:**
+  * Vertical stack of a `52x52px` generously rounded squircle (`16px` radius) icon tile paired with a centered `11px` label (`14px` horizontal gap).
+  * **Inactive:** Porcelain White (`#FFFFFF`) tile with `1px` Sandstone border (`#E2DDD7`) and Ionicons symbol.
+  * **Active:** Solid Burnt Terracotta (`#BF4300`) tile with warm Terracotta elevation glow and bold Burnt Terracotta label below.
+* **Hero Promotional Carousel (`175px` height):**
+  * Peeking horizontal cards (`18px` radius, `18px` internal padding, `12px` gap) displaying soft translucent circular background decorations, kicker pill, bold multi-line headline, trust subcopy (e.g., 30-day return guarantee, free shipping threshold), CTA pill button, and lifestyle photography on the right.
+* **Product Cards (2-Column Grid & Horizontal Flash Sales):**
+  * Generously rounded white cards (`24px` radius) with `1px` Silk border (`#EFECE8`) and whisper-soft ambient shadow (`0 4px 10px rgba(26, 16, 8, 0.03)`).
+  * **Media Area:** `0.85` portrait aspect ratio over Stone Sand (`#F0EDEA`) with shimmer loader while fetching.
+  * **Overlays:**
+    * Top-left **Discount Badge:** Pill-shaped (`50px` radius) Burnt Terracotta (`#BF4300`) with white bold `-XX%` text.
+    * Top-right **Favorite Heart Button:** `44x44px` circular frosted glass touch target (`rgba(255, 255, 255, 0.92)`), subtle glass border, red filled heart (`#B91C1C`) when saved.
+    * Bottom-left **Status / Merchandising Badges:** Dark translucent low-stock bar (`Quedan X`) OR Royal Violet (`#7B5CFA`) store badge (`¡TIENDA DURA!`).
+  * **Content Area (`10px` padding):** Single-line truncated product title, optional coral-to-orange gradient `MÁS VENDIDO` pill, bold price + struck-through original price, and compact rating star + sold counter row. Long-press triggers a Quick View modal.
+* **Floating Glass Bottom Navigation (`BottomNav`):**
+  * Floating `76px` translucent dock inset `20px` from left/right edges, `28px` glass corner radius, `1px` glass border (`rgba(26, 16, 8, 0.12)`), deep soft elevation.
+  * 5 tabs: **Inicio**, **Explorar**, **Carrito** (center), **Pedidos**, **Perfil**.
+  * Inactive/Active side items sit inside a `38x38px` circular halo (Warm Apricot Wash `#FFF3EC` when active).
+  * Center **Carrito** sits in a floating `58x58px` solid Burnt Terracotta circle (`-32px` top protrusion) ringed by a `4px` `#F7F5F2` cutout border, with an Obsidian Charcoal (`#1F1F1F`) circular item-count badge (`2px` Burnt Terracotta outline) at top-right.
+* **Buttons:**
+  * **Primary CTA:** Pill-shaped (`50px` radius) or softly rounded (`16px` radius), solid Burnt Terracotta (`#BF4300`) with pure white bold text.
+  * **Neo-Brutalist Accent Button (`NeoButton`):** Optional playful high-contrast pill (`50px` radius) with white surface, `1px` solid black outline, and offset solid black shadow (`2px` left, `5px` top) that depresses on press.
 
 ---
 
-## 6. Componentes Reutilizables (53+)
+## 5. Layout Principles & Stitch Redesign Goals
 
-### 6.1 Navegacion y Layout
-| Componente | Descripcion |
-|-----------|-------------|
-| `BottomNav` | Tab bar custom glassmorphism con badge naranja |
-| `SearchBar` | Input busqueda + icono filtro + badge filtros activos |
-| `SectionHeader` | Titulo seccion con enlace "Ver todo" |
-| `EmptyState` | Estado vacio generico (icono + texto + CTA) |
-| `ErrorBoundary` | React error boundary para catch de crashes |
-| `SafeImage` | Image con fallback en error de carga |
-
-### 6.2 Productos
-| Componente | Descripcion |
-|-----------|-------------|
-| `ProductCard` | Card producto (imagen, nombre, precio, rating, wishlist heart) |
-| `ProductGallery` | Carousel imagenes con zoom/pan gesture |
-| `ProductSpecs` | Tabla especificaciones tecnicas |
-| `ProductReviews` | Seccion reviews con avatars y rating |
-| `ProductBottomBar` | Barra fija: wishlist + add to cart + buy now |
-| `CartItem` | Item carrito con qty +/- controls |
-| `CartModal` | Mini-cart modal accesible globalmente |
-| `VariantModal` | Selector variantes multi-dimension |
-| `QuickViewModal` | Vista rapida producto sin navegar |
-| `FilterModal` | Filtros avanzados (precio, talla, rating, envio, descuento) |
-
-### 6.3 Banners y Promociones (15 componentes)
-| Componente | Descripcion |
-|-----------|-------------|
-| `HeroCarousel` | Carousel principal (SLIDES[], auto-play, SCREEN_W) |
-| `HeroPromoCarousel` | Carousel secundario promocional |
-| `OfertasLocasHero` | Banner animado "Ofertas Locas" |
-| `FlashSalesRow` | Row horizontal con countdown timer |
-| `PromoBannerPair` | Par de banners side-by-side |
-| `CategoryBanner` | Banner grande de categoria |
-| `DynamicBanner` | Banner cargado dinamicamente desde Firestore |
-| `OrangeBanner` | Banner promocional naranja |
-| `MarketingBanner` | Banner de marketing generico |
-| `MicroBanner` | Mini banner informativo |
-| `TrustMicroBanner` | Micro banner de confianza |
-| `TrustPromoBanner` | Banner confianza + promocion |
-| `GuaranteeBanner` | Banner garantias de compra |
-| `ServicesBanner` | Banner de servicios |
-| `FreeShippingCoupon` | Coupon visual envio gratis |
-
-### 6.4 Categorias
-| Componente | Descripcion |
-|-----------|-------------|
-| `CategoryChipsRow` | Row horizontal de chips categoria |
-| `CategoryChip` | Chip individual categoria |
-| `CategorySidebar` | Sidebar vertical de categorias |
-| `SubcategoryCircles` | Circulos de subcategoria |
-| `SubcategoryPills` | Pills de subcategoria |
-
-### 6.5 Orden y Checkout
-| Componente | Descripcion |
-|-----------|-------------|
-| `OrderStepper` | Stepper visual progreso (Pulse animation, STEPS[], STATUS_TO_INDEX) |
-| `ActiveOrderBanner` | Banner pedido activo con stepper mini |
-| `CheckoutItemCard` | Card item en checkout |
-| `AddressHeader` | Direccion envio con deteccion provincia |
-| `PaymentMethodSelector` | Selector metodo pago (METHODS[], PAYMENT_LOGOS) |
-| `PriceSummary` | Resumen precios desglosado |
-| `DeliveryGuarantee` | Garantias entrega (GUARANTEES[]) |
-
-### 6.6 Cuenta y Social
-| Componente | Descripcion |
-|-----------|-------------|
-| `ActivityCards` | Cards actividad reciente (con Pill) |
-| `WalletCards` | Cards wallet/saldo/puntos |
-| `LoyaltyCard` | Tarjeta programa lealtad |
-| `QuickSupport` | Card acceso rapido soporte |
-| `StoryCircles` | Historias circulares tipo Instagram |
-| `InterestsRow` | Row intereses del usuario |
-| `RecentlyViewedRow` | Row productos vistos recientemente |
-| `HudLocation` | Indicador ubicacion entrega |
-| `RotatingInfoText` | Texto informativo rotativo |
-
-### 6.7 Modales y Feedback
-| Componente | Descripcion |
-|-----------|-------------|
-| `ConfirmModal` | Modal confirmacion generico (titulo + mensaje + CTA) |
-| `InvoiceModal` | Modal factura (fmt(), pad(), nowStr()) |
-| `ReceiptModal` | Modal recibo de compra |
-| `ReviewsModal` | Modal todas las reviews |
-| `ShippingInfoModal` | Modal info envio y tiempos |
-| `PolicyModal` | Modal politicas producto/tienda |
-| `LogoutSheet` | Bottom sheet confirmacion logout |
-| `Toast` | Sistema notificaciones toast (useToast() hook) |
-| `Skeleton` / `SkeletonCard` | Loading skeletons animados |
-
----
-
-## 7. Estado Global (Zustand)
-
-### Store principal: `useStore`
-
-Persistido en AsyncStorage con `partialize`. 7 slices composables:
-
-| Slice | Responsabilidad | Datos persistidos |
-|-------|----------------|-------------------|
-| `createAuthSlice` | Login/logout, session mgmt, rate limiting (5 intentos/15 min, lockout 30 min) | `isLoggedIn`, `loginTimestamp`, `user` |
-| `createCartSlice` | Carrito CRUD, cantidades, totals, descuentos | `cart`, `discountCode`, `discountAmount` |
-| `createProductsSlice` | Productos Firestore, busqueda, recomendaciones, recently viewed | `recentlyViewed`, `searchHistory`, `userInterests` |
-| `createUserSlice` | Perfil, direcciones, wishlist | `wishlistIds`, `addresses`, `address`, `userProfile` |
-| `createSettingsSlice` | Idioma, moneda, notificaciones, dark mode | `language`, `currency`, `notifications`, `darkMode` |
-| `createOrdersSlice` | Ordenes, historial, tracking | — (no persistido) |
-| `createSecuritySlice` | Password policies, config seguridad | `security` |
-
-**Selectores notables:** `getCartCount()`, `getRecommendations()`, `pushRecentlyViewed()`, `trackSearch()`.
-
----
-
-## 8. Integraciones
-
-### 8.1 Firebase
-- **Firestore Collections** (definidas en `COLLECTIONS`):
-  - `products`, `categories`, `orders`, `carts`, `users`
-  - `banners`, `dynamic_banners`
-  - `chats`, `ratings`
-- **Auth**: Email/password con session middleware
-- **Repositories**: `ChatRepository` (chats), `BannerRepository` (banners dinamicos)
-
-### 8.2 Claude IA (Soporte)
-- API call via `utils/claudeApi.js` con `askClaude()`
-- System prompt configurable (`config/claudeConfig.js` → `buildSystemPrompt()`)
-- Knowledge base (`config/supportKnowledge.js`): `QUICK_REPLIES[]`, `FAQS[]`
-- Auto-escalacion a humano: `MAX_BOT_RESPONSES = 5`
-- Chat persistido en Firestore via `ChatRepository`
-- Fetch con retry y timeout (`apiMiddleware.js` → `fetchWithTimeout()`, `RETRYABLE_STATUS`)
-
-### 8.3 Middleware Layer
-| Middleware | Funcion |
-|-----------|---------|
-| `sessionManager` | `useSessionManager()` hook: token refresh (55 min), idle timeout (30 dias) |
-| `authGuard` | Proteccion de rutas, verificacion sesion |
-| `security` | Validaciones de seguridad, sanitizacion |
-| `apiMiddleware` | `apiFetch()`, `groqFetch()`, retry logic, `delay()`, `fetchWithTimeout()` |
-
----
-
-## 9. Logica de Negocio
-
-### Pricing (Dominican Republic)
-| Concepto | Valor |
-|----------|-------|
-| Envio gratis threshold | >= RD$1,500 |
-| Costo envio (standard) | $5.98 USD |
-| ITBIS (impuesto) | 18% |
-
-### Auth & Security
-| Concepto | Valor |
-|----------|-------|
-| Max intentos login | 5 |
-| Ventana de conteo | 15 minutos |
-| Duracion lockout | 30 minutos |
-| Session max age | 30 dias |
-| Token refresh | 55 minutos |
-| Idle timeout | 30 dias |
-
-### Localizacion
-- Deteccion automatica provincia dominicana (`detectarProvincia()`, `provinciaNombre()`)
-- Moneda default: RD$ (configurable via LanguageCurrencyScreen)
-- Idioma default: Espanol
-- UI completamente en espanol
-
----
-
-## 10. Patrones de Diseno UI
-
-### Patron de Estilos (Theme-aware)
-```js
-// Cada pantalla/componente:
-const Component = () => {
-  const { colors } = useTheme();
-  const styles = getStyles(colors);
-  // ...
-};
-
-const getStyles = (colors) => StyleSheet.create({ /* ... */ });
-```
-Permite dark mode sin re-render forzado. Colores nunca hardcodeados.
-
-### Animaciones
-- `Animated` nativo de React Native (no Reanimated)
-- Skeleton loaders animados durante carga
-- Pulse animation en OrderStepper
-- Carousel auto-play con intervalo
-- Slide/fade transitions entre pantallas
-- Haptic feedback (expo-haptics) en: taps de navegacion, add-to-cart, seleccion
-
-### Tematizacion
-- `ThemeProvider` con React Context API
-- `useTheme()` hook (god node: 189 edges en el grafo)
-- Light/dark mode completo con paletas separadas
-- `DetailTheme.js` para overrides especificos de DetailScreen
-
-### Responsividad
-- `useWindowDimensions()` para layout adaptativo (ej: HeroCarousel `SCREEN_W`)
-- `useSafeAreaInsets()` en todas las pantallas
-- BottomNav con gap dinamico: `Math.max(insets.bottom, 14) + 8`
-
----
-
-## 11. Flujos de Usuario Principales
-
-### Flujo de Compra
-```
-Home/Shopping
-  └─> ProductCard tap
-      └─> DetailScreen (galeria, variantes, specs, reviews)
-          └─> Seleccionar variante (VariantModal)
-          └─> "Agregar al carrito" (ProductBottomBar)
-              └─> CartScreen (revisar items, qty)
-                  └─> CheckoutScreen
-                      └─> Direccion (AddressHeader)
-                      └─> Metodo pago (PaymentMethodSelector)
-                      └─> Cupon (opcional)
-                      └─> Confirmar pago
-                          └─> OrderConfirmationScreen (gesture disabled)
-                              └─> OrdersScreen (tracking con OrderStepper)
-```
-
-### Flujo de Soporte IA
-```
-Account → QuickSupport
-  └─> SupportScreen (hub)
-      └─> SupportChatScreen
-          └─> Quick replies o texto libre
-          └─> [max 5 respuestas bot]
-              └─> Escalacion automatica a humano
-          └─> Rating post-conversacion
-      └─> TicketsScreen (historial tickets)
-```
-
-### Flujo de Auth
-```
-App carga
-  └─> isLoggedIn?
-      ├─ SI → Tabs (Home)
-      └─ NO → LoginScreen
-               ├─> Credenciales → Tabs
-               ├─> RegisterScreen → Login
-               └─> ForgotPasswordScreen → Login
-
-Session expira / idle timeout
-  └─> handleSessionExpired() → logout() → LoginScreen
-```
-
-### Flujo de Busqueda
-```
-SearchBar tap (Home o Shopping)
-  └─> SearchScreen (fade)
-      └─> Historial guardado (searchHistory)
-      └─> Escribir query
-          └─> SearchResultsScreen (slide_from_bottom)
-              └─> BottomSheet filtros
-              └─> Grid resultados
-              └─> Tap producto → DetailScreen
-```
-
-### Flujo de Cuenta
-```
-AccountScreen
-  ├─> ConfigScreen
-  │     ├─> ProfileSettingsScreen (editar perfil)
-  │     ├─> AddressesScreen (CRUD direcciones)
-  │     ├─> SecuritySettingsScreen (password)
-  │     ├─> NotificationsSettingsScreen (toggles)
-  │     ├─> LanguageCurrencyScreen (idioma/moneda)
-  │     ├─> MySizesScreen (tallas)
-  │     ├─> ChangelogModal (cambios recientes)
-  │     ├─> DeleteAccountSheet (eliminar cuenta)
-  │     └─> LogoutSheet (cerrar sesion)
-  ├─> WishlistScreen (lista de deseos)
-  ├─> CouponsScreen (cupones)
-  ├─> OrdersScreen → OrderDetailScreen
-  └─> SupportScreen → SupportChatScreen
-```
-
----
-
-## 12. Assets y Recursos
-
-### Iconos
-Ionicons exclusivamente. Convencion: `{nombre}-outline` (inactivo) / `{nombre}` (activo).
-
-Iconos principales usados:
-- Nav: `home`, `compass`, `bag-handle`, `cube`, `person`
-- Acciones: `heart`, `cart`, `share`, `search`, `filter`, `close`
-- Status: `checkmark-done`, `time`, `rocket`, `refresh`, `close-circle`
-- Info: `shield-checkmark`, `car`, `refresh-circle`, `star`
-
-### Imagenes
-- **Productos**: URLs remotas (Firestore) + Unsplash (mocks)
-- **Avatares**: pravatar.cc (mock) / Firebase Storage (produccion)
-- **Banners**: Firestore `banners` + `dynamic_banners` collections
-- **SafeImage**: Component con fallback automatico en error
-
-### Datos Mock (desarrollo)
-- `mockProducts.js` — Catalogo completo de prueba
-- `mockUser.js` — Usuario mock con greeting y avatar
-
----
-
-## 13. Repositorios de Datos
-
-| Repositorio | Coleccion Firestore | Responsabilidad |
-|------------|---------------------|-----------------|
-| `ChatRepository` | `chats` | CRUD conversaciones soporte, persistencia mensajes |
-| `BannerRepository` | `banners`, `dynamic_banners` | Fetch banners hero, ofertas, dinamicos por grupo |
-
----
-
-*Documento generado el 2026-05-13. Refleja estado actual del codebase Schopy.*
+* **Margins & Grid:** Global horizontal screen gutter of `20px` (`16px` on full-bleed carousels), vertical rhythm based on a strict `4px` / `8px` / `16px` / `24px` / `32px` / `48px` spacing scale. Bottom-scrolling content includes clearance for the floating `76px` BottomNav + device safe-area insets.
+* **Corner Radius Hierarchy:** Small badges/controls (`10px`), tiles & filter buttons (`16px`), product & modal cards (`24px`), floating glass dock (`28px`), search bars/pills/avatars/FABs (`50px`).
+* **Core Storefront Screens to Preserve & Elevate in Stitch:**
+  1. `HomeScreen` (personalized greeting, HUD delivery location, active order banner, rotating search bar, category squircles, hero carousel, discount flash sales with countdown, 2-column recommended feed).
+  2. `ShoppingScreen` (catalog browser with subcategory pills, sorting/filtering, 2-column product grid).
+  3. `DetailScreen` (full-bleed product gallery, price/discount/stock, variant/size selector, store card, verified public reviews, sticky add-to-cart bar).
+  4. `CartScreen` & `CheckoutScreen` (item quantity cards, free shipping progress, coupon application, address selector, payment & order confirmation).
+  5. `OrdersScreen` & `OrderDetailScreen` (visual order stepper, live order tracking, invoice/receipt, return/cancel flows).
+  6. `StoreProfileScreen` (verified vendor storefront header, follow toggle, store ratings, catalog).
+  7. `AccountScreen` & `WishlistScreen` (profile summary, loyalty card, saved sizes, addresses, dark/light toggle, support/tickets).
+* **Design Objectives for Stitch Modifications:**
+  * Keep Schopy's recognizable `#BF4300` terracotta warmth, `#F7F5F2` alabaster canvas, `Inter` typography, and WCAG 2.2 AA contrast ratios intact.
+  * Elevate visual polish, card spacing consistency, empty/loading states, micro-hierarchy on Product Detail and Checkout, and visual cohesion across banners and storefront sections while keeping a clean native mobile UX (`390x844` / `412x915` mobile frame).
