@@ -74,6 +74,7 @@ ui-debug.log
 graphify-out/
 _design_ref/
 stitch_export/
+pomelli_export/
 .tmp*/
 *.dmp
 *.raw
