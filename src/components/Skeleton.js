@@ -102,7 +102,7 @@ export const SkeletonProductGrid = ({ count = 4, tone }) => {
     );
   }
   return (
-    <View accessibilityLabel="Cargando productos" accessibilityRole="progressbar">
+    <View style={{ width: '100%' }} accessibilityLabel="Cargando productos" accessibilityRole="progressbar">
       {rows}
     </View>
   );
@@ -221,12 +221,10 @@ export const SkeletonScreenFallback = () => {
         padding: 16,
         justifyContent: 'center',
         alignItems: 'center',
-        gap: 16,
       }}
       accessibilityLabel="Cargando pantalla"
     >
       <ActivityIndicator size="large" color={colors.primary} />
-      <SkeletonProductGrid count={2} tone="silver" />
     </View>
   );
 };
@@ -260,7 +258,7 @@ const getStyles = (colors) =>
     sweepBand: {
       flex: 1,
     },
-    row: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
+    row: { width: '100%', flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
     card: {
       flex: 1,
       backgroundColor: colors.surface,

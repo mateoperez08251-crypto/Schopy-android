@@ -23,19 +23,24 @@ const ShoppingScreen = ({ navigation, route }) => {
   const initialSearch = route?.params?.search || '';
   const [search, setSearch] = useState(initialSearch);
   const [category, setCategory] = useState('Todo');
-  const [loading, setLoading] = useState(true);
+  const products = useStore((s) => s.products);
+  const productsLoaded = useStore((s) => s.productsLoaded);
+  const [loading, setLoading] = useState(!productsLoaded && products.length === 0);
   const [refreshing, setRefreshing] = useState(false);
   const [filters, setFilters] = useState({ ...DEFAULT_FILTERS });
   const [filterModalOpen, setFilterModalOpen] = useState(false);
-  const products = useStore((s) => s.products);
 
   useEffect(() => {
     if (initialSearch) {
       setSearch(initialSearch);
     }
+    if (productsLoaded || products.length > 0) {
+      setLoading(false);
+      return;
+    }
     const t = setTimeout(() => setLoading(false), 700);
     return () => clearTimeout(t);
-  }, [initialSearch]);
+  }, [initialSearch, productsLoaded, products.length]);
 
   const onRefresh = () => {
     setRefreshing(true);

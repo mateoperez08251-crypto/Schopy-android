@@ -1,100 +1,53 @@
-import React, { Suspense, lazy, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { View, ActivityIndicator, Linking } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSessionManager } from '../middleware/sessionManager';
 import BottomNav from '../components/BottomNav';
-import { SkeletonScreenFallback } from '../components/Skeleton';
 import { useStore } from '../store/useStore';
 import { isSafeIncomingDeepLink, sanitizeRouteId } from '../utils/safeLinking';
 
-// Pantallas críticas de arranque cargadas al instante
+// Pantallas críticas y secundarias importadas directamente para navegación instantánea
 import HomeScreen from '../screens/HomeScreen';
 import LoginScreen from '../screens/LoginScreen';
-
-// Code-splitting por página / ruta para reducir bundle inicial de JavaScript
-const ShoppingScreen = lazy(() => import('../screens/ShoppingScreen'));
-const WishlistScreen = lazy(() => import('../screens/WishlistScreen'));
-const AccountScreen = lazy(() => import('../screens/AccountScreen'));
-const DetailScreen = lazy(() => import('../screens/DetailScreen'));
-const CartScreen = lazy(() => import('../screens/CartScreen'));
-const OrdersScreen = lazy(() => import('../screens/OrdersScreen'));
-const ConfigScreen = lazy(() => import('../screens/ConfigScreen'));
-const SupportScreen = lazy(() => import('../screens/SupportScreen'));
-const SupportChatScreen = lazy(() => import('../screens/SupportChatScreen'));
-const TicketsScreen = lazy(() => import('../screens/TicketsScreen'));
-const RegisterScreen = lazy(() => import('../screens/RegisterScreen'));
-const ProfileSettingsScreen = lazy(() => import('../screens/ProfileSettingsScreen'));
-const AddressesScreen = lazy(() => import('../screens/AddressesScreen'));
-const NotificationsSettingsScreen = lazy(() => import('../screens/NotificationsSettingsScreen'));
-const NotificationsScreen = lazy(() => import('../screens/NotificationsScreen'));
-const SearchScreen = lazy(() => import('../screens/SearchScreen'));
-const SecuritySettingsScreen = lazy(() => import('../screens/SecuritySettingsScreen'));
-const LanguageCurrencyScreen = lazy(() => import('../screens/LanguageCurrencyScreen'));
-const CheckoutScreen = lazy(() => import('../screens/CheckoutScreen'));
-const TermsScreen = lazy(() => import('../screens/TermsScreen'));
-const PrivacyPolicyScreen = lazy(() => import('../screens/PrivacyPolicyScreen'));
-const CouponsScreen = lazy(() => import('../screens/CouponsScreen'));
-const ForgotPasswordScreen = lazy(() => import('../screens/ForgotPasswordScreen'));
-const OrderConfirmationScreen = lazy(() => import('../screens/OrderConfirmationScreen'));
-const OrderDetailScreen = lazy(() => import('../screens/OrderDetailScreen'));
-const GuaranteePolicyScreen = lazy(() => import('../screens/GuaranteePolicyScreen'));
-const PoliciesScreen = lazy(() => import('../screens/PoliciesScreen'));
-const StoreProfileScreen = lazy(() => import('../screens/StoreProfileScreen'));
-const VendorChatScreen = lazy(() => import('../screens/VendorChatScreen'));
-const MySizesScreen = lazy(() => import('../screens/MySizesScreen'));
-const SearchResultsScreen = lazy(() => import('../screens/SearchResultsScreen'));
-const FollowedStoresScreen = lazy(() => import('../screens/FollowedStoresScreen'));
-const MyReviewsScreen = lazy(() => import('../screens/MyReviewsScreen'));
-const ReturnRequestScreen = lazy(() => import('../screens/ReturnRequestScreen'));
-const CancelRequestScreen = lazy(() => import('../screens/CancelRequestScreen'));
-const FlashSalesScreen = lazy(() => import('../screens/FlashSalesScreen'));
-const AdminAIChatScreen = lazy(() => import('../screens/AdminAIChatScreen'));
-
-const withSuspense = (LazyComp) => (props) => (
-  <Suspense fallback={<SkeletonScreenFallback />}>
-    <LazyComp {...props} />
-  </Suspense>
-);
-
-const LazyShopping = withSuspense(ShoppingScreen);
-const LazyCart = withSuspense(CartScreen);
-const LazyOrders = withSuspense(OrdersScreen);
-const LazyAccount = withSuspense(AccountScreen);
-const LazyDetail = withSuspense(DetailScreen);
-const LazyCheckout = withSuspense(CheckoutScreen);
-const LazyOrderConfirmation = withSuspense(OrderConfirmationScreen);
-const LazyTerms = withSuspense(TermsScreen);
-const LazyPrivacyPolicy = withSuspense(PrivacyPolicyScreen);
-const LazyCoupons = withSuspense(CouponsScreen);
-const LazyWishlist = withSuspense(WishlistScreen);
-const LazyConfig = withSuspense(ConfigScreen);
-const LazyReturnRequest = withSuspense(ReturnRequestScreen);
-const LazyCancelRequest = withSuspense(CancelRequestScreen);
-const LazyFlashSales = withSuspense(FlashSalesScreen);
-const LazyProfileSettings = withSuspense(ProfileSettingsScreen);
-const LazyAddresses = withSuspense(AddressesScreen);
-const LazySearch = withSuspense(SearchScreen);
-const LazySupportChat = withSuspense(SupportChatScreen);
-const LazyTickets = withSuspense(TicketsScreen);
-const LazyNotifications = withSuspense(NotificationsScreen);
-const LazyNotificationsSettings = withSuspense(NotificationsSettingsScreen);
-const LazySecuritySettings = withSuspense(SecuritySettingsScreen);
-const LazyLanguageCurrency = withSuspense(LanguageCurrencyScreen);
-const LazySupport = withSuspense(SupportScreen);
-const LazyOrderDetail = withSuspense(OrderDetailScreen);
-const LazyGuaranteePolicy = withSuspense(GuaranteePolicyScreen);
-const LazyPolicies = withSuspense(PoliciesScreen);
-const LazyStoreProfile = withSuspense(StoreProfileScreen);
-const LazyVendorChat = withSuspense(VendorChatScreen);
-const LazyMySizes = withSuspense(MySizesScreen);
-const LazyFollowedStores = withSuspense(FollowedStoresScreen);
-const LazyMyReviews = withSuspense(MyReviewsScreen);
-const LazySearchResults = withSuspense(SearchResultsScreen);
-const LazyRegister = withSuspense(RegisterScreen);
-const LazyForgotPassword = withSuspense(ForgotPasswordScreen);
-const LazyAdminAIChat = withSuspense(AdminAIChatScreen);
+import ShoppingScreen from '../screens/ShoppingScreen';
+import WishlistScreen from '../screens/WishlistScreen';
+import AccountScreen from '../screens/AccountScreen';
+import DetailScreen from '../screens/DetailScreen';
+import CartScreen from '../screens/CartScreen';
+import OrdersScreen from '../screens/OrdersScreen';
+import ConfigScreen from '../screens/ConfigScreen';
+import SupportScreen from '../screens/SupportScreen';
+import SupportChatScreen from '../screens/SupportChatScreen';
+import TicketsScreen from '../screens/TicketsScreen';
+import RegisterScreen from '../screens/RegisterScreen';
+import ProfileSettingsScreen from '../screens/ProfileSettingsScreen';
+import AddressesScreen from '../screens/AddressesScreen';
+import NotificationsSettingsScreen from '../screens/NotificationsSettingsScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
+import SearchScreen from '../screens/SearchScreen';
+import SecuritySettingsScreen from '../screens/SecuritySettingsScreen';
+import LanguageCurrencyScreen from '../screens/LanguageCurrencyScreen';
+import CheckoutScreen from '../screens/CheckoutScreen';
+import TermsScreen from '../screens/TermsScreen';
+import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
+import CouponsScreen from '../screens/CouponsScreen';
+import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
+import OrderConfirmationScreen from '../screens/OrderConfirmationScreen';
+import OrderDetailScreen from '../screens/OrderDetailScreen';
+import GuaranteePolicyScreen from '../screens/GuaranteePolicyScreen';
+import PoliciesScreen from '../screens/PoliciesScreen';
+import StoreProfileScreen from '../screens/StoreProfileScreen';
+import VendorChatScreen from '../screens/VendorChatScreen';
+import MySizesScreen from '../screens/MySizesScreen';
+import SearchResultsScreen from '../screens/SearchResultsScreen';
+import FollowedStoresScreen from '../screens/FollowedStoresScreen';
+import MyReviewsScreen from '../screens/MyReviewsScreen';
+import ReturnRequestScreen from '../screens/ReturnRequestScreen';
+import CancelRequestScreen from '../screens/CancelRequestScreen';
+import FlashSalesScreen from '../screens/FlashSalesScreen';
+import AdminAIChatScreen from '../screens/AdminAIChatScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -145,10 +98,10 @@ const Tabs = () => (
     tabBar={(props) => <BottomNav {...props} />}
   >
     <Tab.Screen name="Home" component={HomeScreen} />
-    <Tab.Screen name="Shopping" component={LazyShopping} />
-    <Tab.Screen name="Cart" component={LazyCart} />
-    <Tab.Screen name="Orders" component={LazyOrders} />
-    <Tab.Screen name="Account" component={LazyAccount} />
+    <Tab.Screen name="Shopping" component={ShoppingScreen} />
+    <Tab.Screen name="Cart" component={CartScreen} />
+    <Tab.Screen name="Orders" component={OrdersScreen} />
+    <Tab.Screen name="Account" component={AccountScreen} />
   </Tab.Navigator>
 );
 
@@ -185,128 +138,128 @@ const AppNavigator = () => {
         {isLoggedIn ? (
           <>
             <Stack.Screen name="Tabs" component={Tabs} />
-            <Stack.Screen name="Detail" component={LazyDetail} />
-            <Stack.Screen name="Cart" component={LazyCart} />
-            <Stack.Screen name="Checkout" component={LazyCheckout} />
+            <Stack.Screen name="Detail" component={DetailScreen} />
+            <Stack.Screen name="Cart" component={CartScreen} />
+            <Stack.Screen name="Checkout" component={CheckoutScreen} />
             <Stack.Screen
               name="OrderConfirmation"
-              component={LazyOrderConfirmation}
+              component={OrderConfirmationScreen}
               options={{ gestureEnabled: false }}
             />
-            <Stack.Screen name="Terms" component={LazyTerms} />
-            <Stack.Screen name="PrivacyPolicy" component={LazyPrivacyPolicy} />
-            <Stack.Screen name="Coupons" component={LazyCoupons} />
-            <Stack.Screen name="Wishlist" component={LazyWishlist} />
-            <Stack.Screen name="Config" component={LazyConfig} />
-            <Stack.Screen name="ReturnRequestScreen" component={LazyReturnRequest} />
-            <Stack.Screen name="CancelRequestScreen" component={LazyCancelRequest} />
-            <Stack.Screen name="FlashSalesScreen" component={LazyFlashSales} />
+            <Stack.Screen name="Terms" component={TermsScreen} />
+            <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+            <Stack.Screen name="Coupons" component={CouponsScreen} />
+            <Stack.Screen name="Wishlist" component={WishlistScreen} />
+            <Stack.Screen name="Config" component={ConfigScreen} />
+            <Stack.Screen name="ReturnRequestScreen" component={ReturnRequestScreen} />
+            <Stack.Screen name="CancelRequestScreen" component={CancelRequestScreen} />
+            <Stack.Screen name="FlashSalesScreen" component={FlashSalesScreen} />
             <Stack.Screen
               name="ProfileSettings"
-              component={LazyProfileSettings}
+              component={ProfileSettingsScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="Addresses"
-              component={LazyAddresses}
+              component={AddressesScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="Search"
-              component={LazySearch}
+              component={SearchScreen}
               options={{ animation: 'fade' }}
             />
             <Stack.Screen
               name="SupportChat"
-              component={LazySupportChat}
+              component={SupportChatScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="Tickets"
-              component={LazyTickets}
+              component={TicketsScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="Notifications"
-              component={LazyNotifications}
+              component={NotificationsScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="NotificationsSettings"
-              component={LazyNotificationsSettings}
+              component={NotificationsSettingsScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="SecuritySettings"
-              component={LazySecuritySettings}
+              component={SecuritySettingsScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="LanguageCurrency"
-              component={LazyLanguageCurrency}
+              component={LanguageCurrencyScreen}
               options={{ animation: 'slide_from_right' }}
             />
-            <Stack.Screen name="Support" component={LazySupport} />
+            <Stack.Screen name="Support" component={SupportScreen} />
             <Stack.Screen
               name="OrderDetail"
-              component={LazyOrderDetail}
+              component={OrderDetailScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="GuaranteePolicy"
-              component={LazyGuaranteePolicy}
+              component={GuaranteePolicyScreen}
               options={{ animation: 'slide_from_bottom' }}
             />
             <Stack.Screen
               name="Policies"
-              component={LazyPolicies}
+              component={PoliciesScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="StoreProfile"
-              component={LazyStoreProfile}
+              component={StoreProfileScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="VendorChat"
-              component={LazyVendorChat}
+              component={VendorChatScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="MySizes"
-              component={LazyMySizes}
+              component={MySizesScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="FollowedStores"
-              component={LazyFollowedStores}
+              component={FollowedStoresScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="MyReviews"
-              component={LazyMyReviews}
+              component={MyReviewsScreen}
               options={{ animation: 'slide_from_right' }}
             />
             <Stack.Screen
               name="SearchResults"
-              component={LazySearchResults}
+              component={SearchResultsScreen}
               options={{ animation: 'slide_from_bottom' }}
             />
-            <Stack.Screen name="AdminAIChat" component={LazyAdminAIChat} />
+            <Stack.Screen name="AdminAIChat" component={AdminAIChatScreen} />
           </>
         ) : (
           <>
             <Stack.Screen name="Login" component={LoginScreen} />
-            <Stack.Screen name="Register" component={LazyRegister} />
+            <Stack.Screen name="Register" component={RegisterScreen} />
             <Stack.Screen
               name="ForgotPassword"
-              component={LazyForgotPassword}
+              component={ForgotPasswordScreen}
               options={{ animation: 'slide_from_right' }}
             />
-            <Stack.Screen name="Terms" component={LazyTerms} />
-            <Stack.Screen name="PrivacyPolicy" component={LazyPrivacyPolicy} />
-            <Stack.Screen name="GuaranteePolicy" component={LazyGuaranteePolicy} />
-            <Stack.Screen name="Policies" component={LazyPolicies} />
+            <Stack.Screen name="Terms" component={TermsScreen} />
+            <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+            <Stack.Screen name="GuaranteePolicy" component={GuaranteePolicyScreen} />
+            <Stack.Screen name="Policies" component={PoliciesScreen} />
           </>
         )}
       </Stack.Navigator>
