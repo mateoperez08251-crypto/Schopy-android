@@ -111,16 +111,24 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd }) => {
           )}
 
           <View style={styles.priceRow}>
-            <Text style={styles.price}>${product.price.toFixed(2)}</Text>
+            <Text style={styles.price}>
+              {`RD$ ${Number(product.price || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+            </Text>
             {product.originalPrice && (
-              <Text style={styles.original}>${product.originalPrice}</Text>
+              <Text style={styles.original}>
+                {`RD$ ${Number(product.originalPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+              </Text>
             )}
           </View>
           <View style={styles.statsRow}>
-            <Ionicons name="star" size={10} color={colors.warning} />
-            <Text style={styles.statsText}>{product.rating != null && !isNaN(product.rating) ? Number(product.rating).toFixed(1) : '0'}</Text>
+            <Ionicons name="star" size={11} color={colors.warning} />
+            <Text style={styles.statsText}>
+              {product.rating != null && !isNaN(product.rating) ? Number(product.rating).toFixed(1) : '0.0'}
+            </Text>
             <Text style={styles.statsDot}>•</Text>
-            <Text style={styles.statsText}>{product.sold || 0} vend.</Text>
+            <Text style={styles.statsText} numberOfLines={1}>
+              {product.vendorName ? `${product.vendorName} · ${product.sold || 0} vend.` : `${product.sold || 0} vend.`}
+            </Text>
           </View>
         </View>
       </TouchableOpacity>
@@ -143,16 +151,16 @@ const getStyles = colors => StyleSheet.create({
     borderRadius: radius.card,
     overflow: 'hidden',
     shadowColor: colors.shadow,
-    shadowOpacity: 0.03,
-    shadowRadius: 10,
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
     borderWidth: 1,
     borderColor: colors.borderLight,
   },
   contentBox: {
-    padding: 10,
-    paddingTop: 6,
+    padding: 12,
+    paddingTop: 10,
   },
   imageWrap: {
     backgroundColor: colors.surfaceDim,

@@ -79,6 +79,7 @@ const HomeScreen = ({ navigation }) => {
   const trackSearch = useStore((s) => s.trackSearch);
   const getRecommendations = useStore((s) => s.getRecommendations);
   const user = useStore((s) => s.user);
+  const address = useStore((s) => s.address);
   const hasUnreadNotifications = useStore((s) => s.hasUnreadNotifications);
   const subscribeNotifications = useStore((s) => s.subscribeNotifications);
   const unsubscribeNotifications = useStore((s) => s.unsubscribeNotifications);
@@ -204,57 +205,52 @@ const HomeScreen = ({ navigation }) => {
           />
         }
       >
-        {/* ── PREMIUM HEADER ── */}
+        {/* ── STITCH HEADER (Brand + Delivery Location HUD + Theme & Notifications) ── */}
         <View style={styles.topBar}>
-          <TouchableOpacity
-            style={styles.userRow}
-            activeOpacity={0.85}
-            onPress={() => navigation.navigate('Account')}
-          >
-            {userAvatar ? (
+          <View style={styles.brandRow}>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Account')}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Perfil de ${userName}`}
+            >
               <Image
-                source={{ uri: userAvatar }}
-                style={styles.avatar}
+                source={require('../../assets/icon.png')}
+                style={styles.brandLogo}
                 accessible={true}
                 accessibilityRole="image"
-                accessibilityLabel={`Avatar de ${userName}`}
-                alt={`Avatar de ${userName}`}
+                accessibilityLabel="Logo de Schopy"
+                alt="Logo de Schopy"
               />
-            ) : (
-              <View style={[styles.avatar, styles.avatarFallback]}>
-                <Text style={styles.avatarInitial}>{userInitial}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.locationWrap}
+              activeOpacity={0.75}
+              onPress={() => navigation.navigate('Addresses')}
+              accessibilityRole="button"
+              accessibilityLabel="Cambiar dirección de entrega"
+            >
+              <View style={styles.deliverRow}>
+                <Ionicons name="location-sharp" size={13} color={colors.primary} />
+                <Text style={styles.deliverLabel}>Entregar en</Text>
               </View>
-            )}
-            <View style={styles.userTexts}>
-              <Text style={styles.hello} numberOfLines={1}>
-                Hola {userName}
-              </Text>
-              <Text style={styles.greeting} numberOfLines={1}>
-                {greeting}
-              </Text>
-              {/* Gamification Badge */}
-              <View style={styles.levelWrap}>
-                <View style={styles.levelBadge}>
-                  <Text style={styles.levelBadgeText}>Nivel Platanito</Text>
-                </View>
-                <View style={styles.progressBar}>
-                  <View style={[styles.progressFill, { width: '40%' }]} />
-                </View>
-              </View>
-            </View>
-          </TouchableOpacity>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <NeumorphicToggle value={darkMode} onValueChange={handleToggleTheme} />
-            {hasUnreadNotifications && (
-              <Animated.View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
-                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary, marginRight: 2 }}>
-                  ¡Hey, tienes algo nuevo!
+              <View style={styles.cityRow}>
+                <Text style={styles.cityText} numberOfLines={1}>
+                  {address?.city || 'Santo Domingo, D.N.'}
                 </Text>
-                <Ionicons name="caret-forward" size={14} color={colors.primary} style={{ marginRight: -4 }} />
-              </Animated.View>
-            )}
-            <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Notifications')}>
-              <Ionicons name="notifications-outline" size={19} color={colors.text} />
+                <Ionicons name="chevron-down" size={15} color={colors.textSecondary} />
+              </View>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.headerActions}>
+            <NeumorphicToggle value={darkMode} onValueChange={handleToggleTheme} />
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={() => navigation.navigate('Notifications')}
+              accessibilityRole="button"
+              accessibilityLabel="Notificaciones"
+            >
+              <Ionicons name="notifications-outline" size={20} color={colors.text} />
               {hasUnreadNotifications && <View style={styles.dotBadge} />}
             </TouchableOpacity>
           </View>
@@ -275,6 +271,7 @@ const HomeScreen = ({ navigation }) => {
             onChangeText={handleSearch}
             onFilterPress={() => setFilterModalOpen(true)}
             activeFilterCount={countActiveFilters(filters)}
+            onCameraPress={() => navigation.navigate('Search')}
             onPress={() => navigation.navigate('Search')}
           />
         </View>
@@ -409,41 +406,55 @@ const getStyles = colors => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 58,
-    marginBottom: spacing.md,
+    minHeight: 52,
+    marginBottom: spacing.sm,
+    gap: spacing.sm,
   },
-  userRow: {
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: 10,
     flex: 1,
-    paddingRight: spacing.sm,
+    minWidth: 0,
   },
-  userTexts: { flex: 1 },
-  avatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: 2,
-    borderColor: colors.primary,
+  brandLogo: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
   },
-  avatarFallback: {
-    backgroundColor: colors.primarySoft,
+  locationWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  deliverRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 3,
   },
-  avatarInitial: {
-    color: colors.primary,
-    fontWeight: '800',
-    fontSize: 18,
+  deliverLabel: {
+    color: colors.textMuted,
+    fontSize: 11.5,
+    fontWeight: '500',
   },
-  hello: { color: colors.textMuted, fontSize: 12, fontWeight: '500', letterSpacing: 0.1 },
-  greeting: { color: colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.2 },
-  levelWrap: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  levelBadge: { backgroundColor: colors.warningSoft, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.sm },
-  levelBadgeText: { color: colors.warning, fontSize: 10, fontWeight: '800' },
-  progressBar: { flex: 1, height: 4, backgroundColor: colors.border, borderRadius: 2, overflow: 'hidden', maxWidth: 80 },
-  progressFill: { height: '100%', backgroundColor: colors.warning, borderRadius: 2 },
+  cityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 1,
+  },
+  cityText: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   iconBtn: {
     width: 44,
     height: 44,
@@ -452,21 +463,21 @@ const getStyles = colors => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowSoft,
-    shadowOpacity: 1,
+    borderColor: colors.borderLight,
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.05,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
   dotBadge: {
     position: 'absolute',
-    top: 9,
+    top: 10,
     right: 11,
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.dangerStrong,
+    backgroundColor: colors.primary,
     borderWidth: 1.5,
     borderColor: colors.surface,
   },

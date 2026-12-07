@@ -27,7 +27,7 @@ const FALLBACK = [
     id: 'h1',
     bg: '#BF4300',
     localImage: BRAND_BANNERS.confianza,
-    kicker: 'Compra protegida · RD',
+    kicker: 'Compra protegida en RD',
     title: 'Tiendas reales,\nprecios claros',
     copy: '30 días de devolución garantizada',
     cta: 'Explorar ahora',

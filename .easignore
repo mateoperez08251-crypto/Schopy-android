@@ -1,0 +1,39 @@
+# Dependencias y artefactos generados localmente
+node_modules/
+.expo/
+dist/
+web-build/
+.kotlin/
+.cxx/
+android/app/build/
+android/build/
+android/.gradle/
+
+# Backend, base de datos, pruebas, marketing y utilidades fuera del bundle móvil
+functions/
+supabase/
+tests/
+scripts/
+marketing/
+public/
+
+# Exportaciones de diseño, documentación y entornos locales
+stitch_export/
+pomelli_export/
+_design_ref/
+graphify-out/
+.venv/
+Anthropic-Cybersecurity-Skills/
+.claude/
+.impeccable/
+.firebase/
+
+# Documentos, logs y secretos locales
+*.md
+*.pdf
+*.log
+.env
+.env.*
+!.env.example
+*service-account*.json
+*firebase-adminsdk*.json

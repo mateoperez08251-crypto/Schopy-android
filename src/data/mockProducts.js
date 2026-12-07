@@ -17,7 +17,7 @@ export const exploreCategories = [
   { id: 'Joyería',      label: 'Joyería',      icon: 'diamond' },
   { id: 'Relojes',      label: 'Relojes',      icon: 'watch' },
   { id: 'Equipaje',     label: 'Equipaje',     icon: 'bag-handle' },
-  { id: 'Belleza',      label: 'Belleza',      icon: 'sparkles' },
+  { id: 'Belleza',      label: 'Belleza',      icon: 'heart' },
   { id: 'Salud',        label: 'Salud',        icon: 'medkit' },
   { id: 'Farmacia',     label: 'Farmacia',     icon: 'medical' },
   { id: 'Bebés',        label: 'Bebés',        icon: 'happy' },

@@ -2,21 +2,21 @@
 // Paleta calibrada para contraste >= 4.5:1 en texto normal y >= 3:1 en UI grande.
 
 export const colors = {
-  // Primary accent — Schopy accesible (5.23:1 sobre #FFFFFF, 4.80:1 sobre #F7F5F2)
+  // Primary accent — Schopy accesible (5.23:1 sobre #FFFFFF)
   primary: '#BF4300',
   primaryDark: '#993500',
   onPrimary: '#FFFFFF',
   primarySoft: '#FFF3EC',
-  primaryTint: '#FFFAF7',
+  primaryTint: '#FFFFFF',
   primaryEdge: '#FFE6D6',
   primaryGlow: 'rgba(191,67,0,0.18)',
 
-  // Backgrounds
-  background: '#F7F5F2',
+  // Backgrounds (Crisp App White — Stitch Design System)
+  background: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceGlass: 'rgba(255,255,255,0.92)',
-  surfaceElevated: '#FDFDFC',
-  surfaceDim: '#F0EDEA',
+  surfaceElevated: '#FAFAFA',
+  surfaceDim: '#F5F6F8',
 
   // Text (>= 5.0:1 sobre background y surface)
   text: '#1F1F1F',
@@ -26,9 +26,9 @@ export const colors = {
   textLight: '#66615B',
 
   // Borders
-  border: '#E2DDD7',
-  borderStrong: '#B8B0A8',
-  borderLight: '#EFECE8',
+  border: '#E4E6EB',
+  borderStrong: '#C7CBD4',
+  borderLight: '#F0F1F4',
 
   // Status (>= 5.3:1 con texto blanco)
   success: '#1B7A46',
@@ -40,9 +40,9 @@ export const colors = {
   dangerSoft: '#FFF1F1',
 
   // Shadows
-  shadow: '#1A1008',
-  shadowSoft: 'rgba(26,16,8,0.06)',
-  shadowMedium: 'rgba(26,16,8,0.12)',
+  shadow: '#0F172A',
+  shadowSoft: 'rgba(15,23,42,0.05)',
+  shadowMedium: 'rgba(15,23,42,0.10)',
 
   // Special
   glass: 'rgba(255,255,255,0.82)',

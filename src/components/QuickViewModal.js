@@ -56,9 +56,13 @@ const QuickViewModal = ({ product, visible, onClose, onView, onAdd }) => {
                   )}
                 </View>
                 <View style={styles.priceRow}>
-                  <Text style={styles.price}>${product.price.toFixed(2)}</Text>
+                  <Text style={styles.price}>
+                    {`RD$ ${Number(product.price || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+                  </Text>
                   {product.originalPrice && (
-                    <Text style={styles.original}>${product.originalPrice}</Text>
+                    <Text style={styles.original}>
+                      {`RD$ ${Number(product.originalPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+                    </Text>
                   )}
                 </View>
                 <View style={styles.actions}>
@@ -97,67 +101,74 @@ const QuickViewModal = ({ product, visible, onClose, onView, onAdd }) => {
 const getStyles = colors => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.overlay,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
   },
   card: {
-    width: 300,
-    backgroundColor: '#fff',
-    borderRadius: 22,
+    width: 310,
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 30 },
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.22,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 14 },
     elevation: 16,
   },
-  imgWrap: { height: 180, backgroundColor: '#FAFAFA', position: 'relative' },
+  imgWrap: { height: 186, backgroundColor: colors.surfaceDim, position: 'relative' },
   img: { width: '100%', height: '100%' },
   disc: {
     position: 'absolute',
     top: 10,
     left: 10,
-    backgroundColor: colors.dangerStrong,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 50,
   },
-  discText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  discText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   body: { padding: 16 },
-  name: { fontSize: 14, fontWeight: '700', lineHeight: 18, color: colors.text },
+  name: { fontSize: 14, fontWeight: '700', lineHeight: 19, color: colors.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   metaChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: colors.primaryTint,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 50,
   },
-  metaText: { fontSize: 11, color: colors.text, fontWeight: '700' },
+  metaText: { fontSize: 11, color: colors.primary, fontWeight: '700' },
   sold: { fontSize: 11, color: colors.textMuted },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8 },
-  price: { fontSize: 18, fontWeight: '800', color: colors.text },
+  price: { fontSize: 18, fontWeight: '800', color: colors.primary },
   original: {
-    fontSize: 11,
+    fontSize: 12,
     color: colors.textStrike,
     textDecorationLine: 'line-through',
   },
-  actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 14 },
   btn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingVertical: 11,
-    borderRadius: 12,
+    minHeight: 44,
+    paddingVertical: 10,
+    borderRadius: 50,
   },
-  btnGhost: { backgroundColor: '#F5F5F5' },
-  btnGhostText: { color: colors.text, fontWeight: '700', fontSize: 12.5 },
+  btnGhost: {
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primaryEdge,
+  },
+  btnGhostText: { color: colors.primary, fontWeight: '700', fontSize: 12.5 },
   btnPrimary: { backgroundColor: colors.primary },
   btnPrimaryText: { color: '#fff', fontWeight: '800', fontSize: 12.5 },
   hint: {

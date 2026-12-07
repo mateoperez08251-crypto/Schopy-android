@@ -18,6 +18,7 @@ const SearchBar = React.memo(({
   onBlur,
   dynamicPlaceholder = true,
   onPress,
+  onCameraPress,
 }) => {
   const { colors } = useTheme();
   const styles = getStyles(colors);
@@ -127,6 +128,17 @@ const SearchBar = React.memo(({
 
   return (
     <View style={styles.row}>
+      {onCameraPress && (
+        <TouchableOpacity
+          style={styles.cameraBtn}
+          onPress={onCameraPress}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Buscar por cámara"
+        >
+          <Ionicons name="camera-outline" size={20} color={colors.text} />
+        </TouchableOpacity>
+      )}
       <TouchableOpacity 
         style={styles.input} 
         activeOpacity={onPress ? 0.7 : 1} 
@@ -194,12 +206,23 @@ const getStyles = (colors) =>
       backgroundColor: colors.surface,
       borderRadius: radius.pill,
       paddingHorizontal: spacing.md,
-      paddingVertical: 12,
+      minHeight: 44,
+      paddingVertical: 10,
       gap: spacing.sm,
       borderWidth: 1,
       borderColor: colors.border,
       position: 'relative',
       overflow: 'hidden',
+    },
+    cameraBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.md,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     text: { flex: 1, color: colors.text, fontSize: 14, padding: 0, zIndex: 2 },
     placeholderContainer: {

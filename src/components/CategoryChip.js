@@ -10,7 +10,7 @@ export const CATEGORY_ICONS = {
   'Electrónica': 'phone-portrait',
   'Hogar':       'home',
   'Moda':        'shirt',
-  'Belleza':     'sparkles',
+  'Belleza':     'heart',
   'Juguetes':    'game-controller',
   'Deportes':    'football',
   'Alimentos':   'fast-food',

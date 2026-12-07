@@ -9,7 +9,7 @@ import { useTheme } from '../theme/ThemeProvider';
 const AIBadge = React.memo(({ label = 'Generado con IA', showDisclaimer = false, style }) => {
   const { colors } = useTheme();
   const text = showDisclaimer
-    ? `${label} · Puede contener imprecisiones`
+    ? `${label} — Puede contener imprecisiones`
     : label;
 
   return (
@@ -26,7 +26,7 @@ const AIBadge = React.memo(({ label = 'Generado con IA', showDisclaimer = false,
       accessibilityRole="text"
       accessibilityLabel={text}
     >
-      <Ionicons name="sparkles" size={11} color={colors.primary} />
+      <Ionicons name="information-circle-outline" size={12} color={colors.primary} />
       <Text style={[styles.text, { color: colors.primary }]}>{text}</Text>
     </View>
   );

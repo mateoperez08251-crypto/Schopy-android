@@ -9,7 +9,7 @@ const POLICIES = [
   {
     icon: 'shield-checkmark',
     title: 'Garantía Ley 358-05',
-    desc: 'Protección ProConsumidor · Devolución de 7 a 30 días',
+    desc: 'Protección ProConsumidor con devolución de 7 a 30 días',
     route: 'GuaranteePolicy',
   },
   {
@@ -21,7 +21,7 @@ const POLICIES = [
   {
     icon: 'card-outline',
     title: 'Pago verificado',
-    desc: 'Cifrado HTTPS · Sin almacenar tarjetas completas',
+    desc: 'Cifrado HTTPS sin almacenar tarjetas completas',
     route: 'GuaranteePolicy',
   },
   {

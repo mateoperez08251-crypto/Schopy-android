@@ -55,7 +55,7 @@ const COUPONS = [
     code: 'BIENVENIDA',
     value: '10% DESCUENTO',
     desc: 'Bono nuevos usuarios',
-    icon: 'sparkles-outline',
+    icon: 'gift-outline',
     expires: 'Canjeado: 12 Mar 2026',
     rules: 'Aplicado en compra anterior.',
     state: 'used',

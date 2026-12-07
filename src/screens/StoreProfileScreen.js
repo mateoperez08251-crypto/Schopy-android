@@ -234,7 +234,7 @@ const s = StyleSheet.create({
   starBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#5B3FD9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   starBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800', marginLeft: 4 },
   metaText: { fontSize: 12, color: '#595959' },
-  statsRow: { flexDirection: 'row', backgroundColor: '#F7F5F2', borderRadius: 12, padding: 12, marginTop: 20 },
+  statsRow: { flexDirection: 'row', backgroundColor: '#F5F6F7', borderRadius: 12, padding: 12, marginTop: 20 },
   statBox: { flex: 1, alignItems: 'center' },
   statVal: { fontSize: 16, fontWeight: '900', color: '#1F1F1F' },
   statLabel: { fontSize: 11, color: '#595959', marginTop: 2 },

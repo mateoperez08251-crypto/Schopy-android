@@ -462,7 +462,7 @@ const DetailScreen = ({ route, navigation }) => {
               )}
               {selectedColorData?.price && (
                 <View style={styles.priceVariantBadge}>
-                  <Ionicons name="sparkles" size={10} color="#fff" />
+                  <Ionicons name="pricetag-outline" size={10} color="#fff" />
                   <Text style={styles.priceVariantBadgeText}>Precio de modelo</Text>
                 </View>
               )}
@@ -682,31 +682,68 @@ const DetailScreen = ({ route, navigation }) => {
 
         <View style={styles.divider} />
 
-        {/* TRUST */}
+        {/* TRUST & SHIPPING RD CARD (Stitch) */}
         <View style={styles.sectionPadded}>
-          <TouchableOpacity style={styles.sectionHeaderRow} onPress={() => setSecurityModal(true)}>
-            <Ionicons name="shield-checkmark" size={20} color={colors.success} />
-            <Text style={styles.sectionHeaderTitle}>Pagos seguros • Privacidad segura</Text>
-            <View style={{flex:1}} />
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-          </TouchableOpacity>
+          <View style={styles.stitchTrustCard}>
+            <Text style={styles.stitchCardTitle}>Envío, devoluciones y seguridad</Text>
+
+            <TouchableOpacity style={styles.stitchTrustRow} onPress={() => setShowShippingModal(true)} activeOpacity={0.75}>
+              <Ionicons name="car-outline" size={20} color={colors.success} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.stitchRowLabel, { color: colors.success }]}>Envío gratis disponible</Text>
+                <Text style={styles.stitchRowDesc}>Gratis desde RD$ 1,500 en Santo Domingo y Santiago. Resto del país RD$ 195.</Text>
+              </View>
+            </TouchableOpacity>
+
+            <View style={styles.stitchTrustRow}>
+              <Ionicons name="cube-outline" size={20} color={colors.primary} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.stitchRowLabel}>Empresas de envío en RD</Text>
+                <Text style={styles.stitchRowDesc}>Caribe Express, Vimenpaq y Metro Pac · Entrega en 24 a 48 horas.</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity style={styles.stitchTrustRow} onPress={() => setGuaranteeModal(true)} activeOpacity={0.75}>
+              <Ionicons name="return-down-back-outline" size={20} color={colors.text} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.stitchRowLabel}>Política de devoluciones · Garantía Schopy RD</Text>
+                <Text style={styles.stitchRowDesc}>30 días para cambios de talla o devolución sin costo adicional.</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[styles.stitchTrustRow, { borderBottomWidth: 0, paddingBottom: 0 }]} onPress={() => setSecurityModal(true)} activeOpacity={0.75}>
+              <Ionicons name="shield-checkmark-outline" size={20} color={colors.success} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.stitchRowLabel}>Seguridad y privacidad</Text>
+                <Text style={styles.stitchRowDesc}>Pago protegido y datos cifrados. Tu dinero se libera al recibir el pedido.</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        <View style={styles.divider} />
-
-        {/* GUARANTEE */}
+        {/* COMPLIANCE DECLARATION (LEY 358-05 RD) */}
         <View style={styles.sectionPadded}>
-          <TouchableOpacity style={styles.sectionHeaderRow} onPress={() => setGuaranteeModal(true)}>
-            <Ionicons name="shield-checkmark-outline" size={20} color={colors.success} />
-            <Text style={styles.sectionHeaderTitle}>Garantía de pedidos</Text>
-            <View style={{flex:1}} />
-            <Text style={styles.guaranteeLink}>6 Garantías de ShopiDO</Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-          </TouchableOpacity>
-          
-          <View style={styles.guaranteeTags}>
-            <View style={styles.guaranteeTag}><Text style={styles.guaranteeTagText}>Devoluciones gratis</Text></View>
-            <View style={styles.guaranteeTag}><Text style={styles.guaranteeTagText}>Mejor precio garantizado</Text></View>
+          <View style={styles.complianceCard}>
+            <View style={styles.complianceHead}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="checkmark-done-circle-outline" size={18} color={colors.textSecondary} />
+                <Text style={styles.complianceTitle}>Declaración de cumplimiento</Text>
+              </View>
+              <View style={styles.complianceBadge}>
+                <Text style={styles.complianceBadgeText}>Verificado RD</Text>
+              </View>
+            </View>
+            <Text style={styles.complianceCopy}>
+              Este artículo cumple con los estándares de calidad y etiquetado exigidos en República Dominicana (Ley 358-05 de Protección al Consumidor), con precios transparentes e ITBIS incluido.
+            </Text>
+            <View style={styles.complianceFoot}>
+              <Text style={styles.complianceOwner} numberOfLines={1}>
+                {`Responsable: ${vendorData?.store_name || product.vendorName || 'Tienda verificada Schopy'}`}
+              </Text>
+              <TouchableOpacity onPress={() => navigation.navigate('Policies')} activeOpacity={0.75}>
+                <Text style={styles.complianceLink}>Ver políticas</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -1007,23 +1044,33 @@ const DetailScreen = ({ route, navigation }) => {
 
 function getStyles(colors) { return StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  headerSafe: { backgroundColor: '#fff', zIndex: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+  headerSafe: { backgroundColor: colors.surface, zIndex: 10, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 50,
+    height: 54,
+    paddingHorizontal: 8,
   },
   headerIcon: {
-    width: 44,
-    height: 50,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerIconSm: {
-    width: 44,
-    height: 50,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: 6,
   },
   headerTabs: {
     alignItems: 'center',
@@ -1031,14 +1078,14 @@ function getStyles(colors) { return StyleSheet.create({
   },
   tabItem: { position: 'relative', height: 50, justifyContent: 'center' },
   headerTab: {
-    fontSize: 15,
+    fontSize: 14.5,
     color: colors.textMuted,
     marginHorizontal: 8,
     fontWeight: '500',
   },
   headerTabActive: {
-    color: '#000',
-    fontWeight: '800',
+    color: colors.text,
+    fontWeight: '700',
   },
   headerTabLine: {
     position: 'absolute',
@@ -1046,7 +1093,7 @@ function getStyles(colors) { return StyleSheet.create({
     left: 8,
     right: 8,
     height: 3,
-    backgroundColor: '#000',
+    backgroundColor: colors.primary,
     borderTopLeftRadius: 3,
     borderTopRightRadius: 3,
   },
@@ -1114,10 +1161,10 @@ function getStyles(colors) { return StyleSheet.create({
   sellerActionText: { fontSize: 11, color: colors.textMuted, fontWeight: '600' },
   ratingText: { fontSize: 12, color: colors.primary, fontWeight: '800', marginRight: 4 },
   stars: { flexDirection: 'row' },
-  pricingRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 12, backgroundColor: '#fff', padding: 12, borderRadius: 16, borderWidth: 1, borderColor: '#f0f0f0', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
-  priceOld: { fontSize: 13, color: '#888', textDecorationLine: 'line-through', fontWeight: '400', marginBottom: -2 },
-  priceCurrent: { fontSize: 26, color: '#fb7701', fontWeight: '900' },
-  discountTag: { alignSelf: 'flex-start', backgroundColor: '#fb7701', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, marginBottom: 4 },
+  pricingRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 12, backgroundColor: colors.surface, padding: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.borderLight, shadowColor: colors.shadow, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
+  priceOld: { fontSize: 13, color: colors.textStrike, textDecorationLine: 'line-through', fontWeight: '400', marginBottom: -2 },
+  priceCurrent: { fontSize: 24, color: colors.primary, fontWeight: '800' },
+  discountTag: { alignSelf: 'flex-start', backgroundColor: colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 50, marginBottom: 4 },
   discountTagText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   priceVariantBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#008CFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, alignSelf: 'flex-start', gap: 4 },
   priceVariantBadgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
@@ -1127,16 +1174,16 @@ function getStyles(colors) { return StyleSheet.create({
   sizeRecommendationText: { fontSize: 11, color: colors.success, fontWeight: '600' },
   variantContainer: { marginBottom: 4 },
   urgencyRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 6 },
-  almostSoldOut: { color: '#fb7701', fontSize: 12, fontWeight: '700' },
-  payTodayBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff7f0', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 2, borderWidth: 1, borderColor: '#ffd4a8' },
-  payTodayText: { color: '#fb7701', fontSize: 11, fontWeight: '700', marginRight: 4 },
+  almostSoldOut: { color: colors.primary, fontSize: 12, fontWeight: '700' },
+  payTodayBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: colors.primaryEdge },
+  payTodayText: { color: colors.primary, fontSize: 11, fontWeight: '700', marginRight: 4 },
   klarnaLogo: { backgroundColor: '#FFA8D6', paddingHorizontal: 4, paddingVertical: 1, borderRadius: 2 },
-  discountBanner: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.text, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 8, marginTop: 12 },
+  discountBanner: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.borderStrong, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 8, marginTop: 12 },
   discountBannerText: { fontSize: 12, color: colors.text, flex: 1 },
   venmoLogo: { backgroundColor: '#008CFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  selectionBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e0e0e0', paddingHorizontal: 14, paddingVertical: 8, alignSelf: 'flex-start', gap: 16 },
-  selectionTitle: { fontSize: 12, fontWeight: '700', color: '#222222' },
-  stepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', alignSelf: 'flex-start', borderRadius: 20, borderWidth: 1, borderColor: '#e0e0e0' },
+  selectionBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 8, alignSelf: 'flex-start', gap: 16 },
+  selectionTitle: { fontSize: 12, fontWeight: '700', color: colors.text },
+  stepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, alignSelf: 'flex-start', borderRadius: 20, borderWidth: 1, borderColor: colors.border },
   stepperBtn: { paddingHorizontal: 12, paddingVertical: 4 },
   stepperVal: { fontSize: 14, fontWeight: '600', paddingHorizontal: 12 },
   buyNowBtn: { backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
@@ -1169,20 +1216,20 @@ function getStyles(colors) { return StyleSheet.create({
   verifiedText: { fontSize: 11, color: colors.success, flex: 1, fontWeight: '600' },
   reviewFilters: { flexDirection: 'row', marginTop: 12, marginBottom: 16 },
   reviewFilter: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginRight: 8 },
-  reviewFilterActive: { borderColor: '#000', backgroundColor: '#fff' },
+  reviewFilterActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   reviewFilterText: { fontSize: 11, color: colors.text },
-  reviewFilterTextActive: { fontSize: 11, color: '#000', fontWeight: '800' },
+  reviewFilterTextActive: { fontSize: 11, color: colors.primary, fontWeight: '800' },
   reviewItem: { marginBottom: 20 },
   reviewUserRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reviewAvatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  reviewAvatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surfaceDim, alignItems: 'center', justifyContent: 'center' },
   reviewUserName: { fontSize: 12, fontWeight: '700', color: colors.text },
   reviewStars: { flexDirection: 'row', marginTop: 6 },
   reviewVariant: { fontSize: 11, color: colors.textMuted, marginTop: 6 },
   reviewText: { fontSize: 12, color: colors.text, lineHeight: 18, marginTop: 6 },
   specsContainer: { marginTop: 20 },
   specCategory: { marginBottom: 20 },
-  specCategoryHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0', paddingBottom: 8 },
-  specCategoryTitle: { fontSize: 13, fontWeight: '800', color: '#111', textTransform: 'uppercase', letterSpacing: 0.5 },
+  specCategoryHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.borderLight, paddingBottom: 8 },
+  specCategoryTitle: { fontSize: 13, fontWeight: '800', color: colors.text, textTransform: 'uppercase', letterSpacing: 0.5 },
   specItem: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10, paddingHorizontal: 4 },
   specLabel: { fontSize: 13, color: colors.textMuted },
   specValue: { fontSize: 13, color: colors.text, fontWeight: '600', maxWidth: '65%', textAlign: 'right' },
@@ -1264,16 +1311,77 @@ function getStyles(colors) { return StyleSheet.create({
   floatingCartTagText: { color: '#fff', fontSize: 7, fontWeight: '900', textAlign: 'center', lineHeight: 8 },
   recCard: {
     width: '48%',
-    backgroundColor: '#fff',
-    borderRadius: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderLight,
     overflow: 'hidden',
   },
-  recImg: { width: '100%', aspectRatio: 1, backgroundColor: colors.background },
-  recName: { fontSize: 11, color: colors.text, fontWeight: '600', minHeight: 28 },
+  recImg: { width: '100%', aspectRatio: 1, backgroundColor: colors.surfaceDim },
+  recName: { fontSize: 12, color: colors.text, fontWeight: '600', minHeight: 30 },
   recPrice: { fontSize: 14, color: colors.primary, fontWeight: '800', marginTop: 2 },
   recStoreBadge: { flexDirection:'row', alignItems:'center', backgroundColor:'#6C40B5', paddingHorizontal:5, paddingVertical:2, borderRadius:3, alignSelf:'flex-start', marginTop:4 },
+
+  stitchTrustCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    padding: 16,
+    gap: 12,
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  stitchCardTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  stitchTrustRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+    paddingBottom: 10,
+  },
+  stitchRowLabel: { fontSize: 12.5, fontWeight: '700', color: colors.text },
+  stitchRowDesc: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginTop: 2 },
+  complianceCard: {
+    backgroundColor: colors.surfaceDim,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    padding: 16,
+    gap: 10,
+  },
+  complianceHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  complianceTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
+  complianceBadge: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 50,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  complianceBadgeText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  complianceCopy: { fontSize: 12, color: colors.textSecondary, lineHeight: 17.5 },
+  complianceFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+    gap: 10,
+  },
+  complianceOwner: { fontSize: 11.5, color: colors.textMuted, flex: 1 },
+  complianceLink: { fontSize: 12, fontWeight: '700', color: colors.primary },
 
   // STORE BANNER
   storeBanner: {
@@ -1319,35 +1427,35 @@ function getStyles(colors) { return StyleSheet.create({
 
   // INLINE SELECTORS
   inlineSelectors: {
-    backgroundColor: '#fff',
-    borderRadius: 4,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#d1d1d1',
+    borderColor: colors.border,
     padding: 12,
     marginTop: 10,
   },
-  selectorLabel: { fontSize: 15, fontWeight: '800', color: '#1A1A1A', marginBottom: 8 },
+  selectorLabel: { fontSize: 15, fontWeight: '800', color: colors.text, marginBottom: 8 },
   colorPickerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 16, flexWrap: 'wrap' },
   colorCircleWrap: { width: 36, height: 36, borderRadius: 18, padding: 2, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  colorCircleWrapActive: { borderColor: '#fb7701' },
+  colorCircleWrapActive: { borderColor: colors.primary },
   colorCircle: { width: 28, height: 28, borderRadius: 14 },
   colorCheck: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  selectedColorLabel: { fontSize: 11, color: '#888', fontWeight: '600', marginLeft: 4 },
+  selectedColorLabel: { fontSize: 11, color: colors.textMuted, fontWeight: '600', marginLeft: 4 },
   sizeHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   sizeGuideLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sizeGuideLinkText: { fontSize: 11, color: '#888', textDecorationLine: 'underline' },
+  sizeGuideLinkText: { fontSize: 11, color: colors.textMuted, textDecorationLine: 'underline' },
   sizePillRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   sizePill: {
     paddingHorizontal: 16, paddingVertical: 8,
     borderRadius: 20, borderWidth: 1,
-    borderColor: '#e0e0e0',
-    backgroundColor: '#fff',
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     position: 'relative',
   },
-  sizePillActive: { borderColor: '#fb7701', backgroundColor: '#fff7f0' },
+  sizePillActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   sizePillRecommended: { borderColor: colors.success },
-  sizePillText: { fontSize: 12, fontWeight: '600', color: '#222222' },
-  sizePillTextActive: { color: '#fb7701', fontWeight: '700' },
+  sizePillText: { fontSize: 12, fontWeight: '600', color: colors.text },
+  sizePillTextActive: { color: colors.primary, fontWeight: '700' },
   recommendedDot: {
     position: 'absolute', top: 3, right: 3,
     width: 5, height: 5, borderRadius: 2.5,

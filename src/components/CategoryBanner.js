@@ -38,7 +38,7 @@ const CategoryBanner = ({ category }) => {
     'bag': 'cart',
     'tech': 'phone-portrait',
     'home': 'home',
-    'sparkles': 'sparkles',
+    'sparkles': 'heart',
     'tag': 'pricetag'
   };
   const iconName = ioniconMap[parentCat?.icon] || 'apps';

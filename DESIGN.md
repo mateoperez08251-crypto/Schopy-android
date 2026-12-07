@@ -8,10 +8,10 @@
 
 ## 1. Visual Theme & Atmosphere
 
-Schopy blends **warm Latin-American marketplace energy** with **clean editorial clarity**. Rather than sterile pure gray-on-white e-commerce templates, the Light interface rests on a **Warm Alabaster Sand** canvas (`#F7F5F2`) paired with **Crisp Porcelain White** cards (`#FFFFFF`) and hairline **Sandstone** borders (`#E2DDD7`). Primary interactions and promotional focal points are anchored in **Burnt Terracotta Orange** (`#BF4300`), calibrated specifically to exceed WCAG AA contrast (`>= 4.5:1`) with pure white text and over the warm sand canvas.
+Schopy blends **warm Latin-American marketplace energy** with **clean editorial clarity**. The Light interface rests on a **Crisp App White** canvas (`#FFFFFF`) paired with hairline **Neutral Borders** (`#E4E6EB` / `#F0F1F4`) and subtle **Cool Soft Gray** recessed media frames (`#F5F6F8`)—avoiding generic AI cream backgrounds and heavy drop-shadow clutter. Primary interactions and promotional focal points are anchored in **Burnt Terracotta Orange** (`#BF4300`), calibrated specifically to exceed WCAG AA contrast (`5.23:1`) with pure white text.
 
 The atmosphere is **energetic, trustworthy, tactile, and uncluttered**:
-- **Surfaces & Depth:** Subtle whisper-soft warm shadows (`rgba(26, 16, 8, 0.06)`–`0.12`) paired with hairline borders (`1px`) and translucent frosted-glass bars (`rgba(255, 255, 255, 0.92)`), giving cards physical separation without visual noise.
+- **Surfaces & Depth:** Subtle whisper-soft shadows (`rgba(15, 23, 42, 0.05)`–`0.10`) paired with hairline borders (`1px`) and translucent frosted-glass bars (`rgba(255, 255, 255, 0.92)`), giving cards physical separation without visual noise.
 - **Navigation Feel:** Anchored by a floating translucent pill-shaped bottom dock (`76px` height, `28px` glass corner radius) with an elevated circular Cart FAB protruding above the bar (`-32px` top offset) in Burnt Terracotta.
 - **Dual Theme Support:** Light Mode is the flagship storefront look; Dark Mode shifts seamlessly to **Carbon Charcoal** (`#121212`) with **Graphite** cards (`#1E1E1E`) and **Warm Apricot** (`#FF8A50`) highlights for comfortable low-light browsing.
 
@@ -30,19 +30,16 @@ The atmosphere is **energetic, trustworthy, tactile, and uncluttered**:
 * **Terracotta Glow (`rgba(191, 67, 0, 0.18)`):** Subtle ambient shadow/glow behind primary action elements.
 
 #### Neutrals & Surfaces
-* **Warm Alabaster Sand (`#F7F5F2`):** Primary app background canvas, softening glare compared to stark `#FFFFFF`.
-* **Pure Porcelain White (`#FFFFFF`):** Elevated cards (`ProductCard`, modals, search bar, category chips) and primary contrast ink on colored CTAs (`#FFFFFF`).
-* **Frosted Ivory Glass (`rgba(255, 255, 255, 0.92)`):** Floating Bottom Navigation dock and circular wishlist heart overlay buttons on product photos.
-* **Ivory Mist (`#FDFDFC`):** Elevated modal sheets and sticky headers.
-* **Stone Sand (`#F0EDEA`):** Recessed image placeholders (`ProductCard` photo backdrop before/during load) and skeleton shimmer base.
+* **Crisp App White (`#FFFFFF`):** Primary app background canvas (clean, high-contrast, zero generic cream tint).
+* **Cool Soft Gray (`#F5F6F8`):** Recessed image placeholders (`ProductCard` photo backdrop before/during load) and skeleton shimmer base.
 * **Obsidian Charcoal (`#1F1F1F`):** Primary headings, body text, and product prices (`>= 5.0:1` contrast).
 * **Slate Charcoal (`#4A4A4A`):** Secondary descriptions, inactive icon outlines, and metadata.
 * **Muted Ash (`#595959`):** Helper captions, review counts, sold counts, and search placeholders.
 * **Warm Taupe (`#6E6862`):** Struck-through original prices (`text-decoration: line-through`).
 * **Dusty Stone (`#66615B`):** Inactive bottom navigation labels and subtle metadata.
-* **Sandstone Hairline (`#E2DDD7`):** Default `1px` borders on inputs, search pills, and category icon tiles.
-* **Warm Clay Border (`#B8B0A8`):** Emphasized outlines and focused input strokes.
-* **Silk Divider (`#EFECE8`):** Subtle `1px` borders around product cards and list dividers.
+* **Neutral Hairline (`#E4E6EB`):** Default `1px` borders on inputs, search pills, and category icon tiles.
+* **Cool Slate Border (`#C7CBD4`):** Emphasized outlines and focused input strokes.
+* **Subtle Divider (`#F0F1F4`):** Subtle `1px` borders around product cards and list dividers.
 
 #### Semantic & Merchandising Accents
 * **Emerald Trust Green (`#1B7A46`):** Verified store trust, order delivered state, free-shipping confirmations, and success alerts.
