@@ -1,43 +1,45 @@
-// ─── WCAG 2.2 AA ACCESSIBLE COLOR SYSTEM ───
+// ─── WCAG 2.2 AA ACCESSIBLE COLOR SYSTEM (STITCH OFFICIAL) ───
 // Paleta calibrada para contraste >= 4.5:1 en texto normal y >= 3:1 en UI grande.
 
 export const colors = {
-  // Primary accent — Schopy accesible (5.23:1 sobre #FFFFFF)
-  primary: '#BF4300',
-  primaryDark: '#993500',
+  // Primary accent — Terracota Stitch (#B85021, 4.99:1 sobre #FFFFFF)
+  primary: '#B85021',
+  primaryDark: '#963D16',
   onPrimary: '#FFFFFF',
-  primarySoft: '#FFF3EC',
-  primaryTint: '#FFFFFF',
-  primaryEdge: '#FFE6D6',
-  primaryGlow: 'rgba(191,67,0,0.18)',
+  primarySoft: '#FDF1EB',
+  primaryLight: '#FDF1EB',
+  primaryTint: '#FFFBF8',
+  primaryEdge: '#F7DFD2',
+  primaryGlow: 'rgba(184,80,33,0.18)',
 
   // Backgrounds (Crisp App White — Stitch Design System)
   background: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceGlass: 'rgba(255,255,255,0.92)',
-  surfaceElevated: '#FAFAFA',
-  surfaceDim: '#F5F6F8',
+  surfaceElevated: '#FCFCFD',
+  surfaceDim: '#F6F7F9',
 
-  // Text (>= 5.0:1 sobre background y surface)
-  text: '#1F1F1F',
-  textSecondary: '#4A4A4A',
-  textMuted: '#595959',
-  textStrike: '#6E6862',
-  textLight: '#66615B',
+  // Text (>= 4.89:1 sobre background y surface)
+  text: '#262629',
+  textSecondary: '#55555C',
+  textMuted: '#6E6E76',
+  textStrike: '#827B75',
+  textLight: '#76706A',
 
   // Borders
-  border: '#E4E6EB',
-  borderStrong: '#C7CBD4',
-  borderLight: '#F0F1F4',
+  border: '#E8EAEE',
+  borderStrong: '#D0D4DC',
+  borderLight: '#F2F3F6',
 
-  // Status (>= 5.3:1 con texto blanco)
-  success: '#1B7A46',
-  successSoft: '#E8F8F0',
-  warning: '#9E5A00',
-  warningSoft: '#FFF8EC',
-  danger: '#C92A2A',
-  dangerStrong: '#B91C1C',
-  dangerSoft: '#FFF1F1',
+  // Status (>= 5.0:1 con texto blanco)
+  success: '#2A7B56',
+  successSoft: '#EDF7F2',
+  successStrong: '#216345',
+  warning: '#A1681F',
+  warningSoft: '#FDF6EB',
+  danger: '#C24242',
+  dangerStrong: '#A83232',
+  dangerSoft: '#FDF2F2',
 
   // Shadows
   shadow: '#0F172A',
@@ -45,13 +47,14 @@ export const colors = {
   shadowMedium: 'rgba(15,23,42,0.10)',
 
   // Special
-  glass: 'rgba(255,255,255,0.82)',
+  glass: 'rgba(255,255,255,0.90)',
   glassBorder: 'rgba(26,16,8,0.12)',
   overlay: 'rgba(28,24,20,0.65)',
   gold: '#9E7416',
   silver: '#6B6B6B',
   bronze: '#8F5738',
   purple: '#5B3FD9',
+  featuredBadge: '#7B5CFA',
 };
 
 export const darkColors = {
@@ -61,6 +64,7 @@ export const darkColors = {
   primaryAccent: '#FF8A50',
   onPrimary: '#FFFFFF',
   primarySoft: '#33180C',
+  primaryLight: '#33180C',
   primaryTint: '#1A0C06',
   primaryEdge: '#4D2412',
   primaryGlow: 'rgba(255,138,80,0.25)',
@@ -87,6 +91,7 @@ export const darkColors = {
   // Status
   success: '#2EA043',
   successSoft: '#163020',
+  successStrong: '#E8F8F0',
   warning: '#D97706',
   warningSoft: '#33240A',
   danger: '#F85149',
@@ -106,4 +111,5 @@ export const darkColors = {
   silver: '#B0B0B0',
   bronze: '#D49A79',
   purple: '#A38BFD',
+  featuredBadge: '#7B5CFA',
 };

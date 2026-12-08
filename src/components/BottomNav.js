@@ -29,7 +29,7 @@ const NavItem = ({ name, focused, onPress }) => {
         <Ionicons
           name={focused ? set.on : set.off}
           size={21}
-          color={focused ? colors.primary : colors.textLight}
+          color={focused ? colors.primary : colors.textMuted}
         />
       </View>
       <Text
@@ -126,7 +126,7 @@ const getStyles = colors => StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     elevation: 20,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
   },
   item: {
     flex: 1,
@@ -135,38 +135,38 @@ const getStyles = colors => StyleSheet.create({
     gap: 3,
   },
   iconGlow: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconGlowActive: {
     backgroundColor: colors.primarySoft,
   },
-  label: { fontSize: 11, fontWeight: '600', marginTop: 1, letterSpacing: 0.1 },
+  label: { fontSize: 11, fontWeight: '500', marginTop: 1 },
   labelActive: { color: colors.primary, fontWeight: '700' },
-  labelInactive: { color: colors.textLight },
+  labelInactive: { color: colors.textMuted },
   centerSlot: {
     width: 70,
     alignItems: 'center',
     justifyContent: 'center',
   },
   center: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -32,
+    marginTop: -28,
     borderWidth: 4,
     borderColor: colors.background,
     shadowColor: colors.primary,
-    shadowOpacity: 0.5,
-    shadowRadius: 15,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 12,
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
   },
   centerActive: {
     backgroundColor: colors.primaryDark,

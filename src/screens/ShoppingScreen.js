@@ -2,7 +2,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
-  Image,
   FlatList,
   TouchableOpacity,
   StyleSheet,
@@ -13,8 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import SearchBar from '../components/SearchBar';
 import CategoryChipsRow from '../components/CategoryChipsRow';
 import ProductCard from '../components/ProductCard';
-import OrangeBanner from '../components/OrangeBanner';
-import { SkeletonProductGrid, SkeletonBanner } from '../components/Skeleton';
+import { SkeletonProductGrid } from '../components/Skeleton';
 import FilterModal, { DEFAULT_FILTERS, applyFilters, countActiveFilters } from '../components/FilterModal';
 import { useStore } from '../store/useStore';
 import { useTheme } from '../theme/ThemeProvider';
@@ -100,17 +98,9 @@ const ShoppingScreen = ({ navigation, route }) => {
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
-      {/* Shell-parity Top Header */}
+      {/* Shell-parity Top Header (sin logo) */}
       <View style={styles.topHeader}>
         <View style={styles.brandGroup}>
-          <Image
-            source={require('../../assets/icon.png')}
-            style={styles.brandLogo}
-            accessible={true}
-            accessibilityRole="image"
-            accessibilityLabel="Logo de Schopy"
-            alt="Logo de Schopy"
-          />
           <View>
             <Text style={styles.headerTitle} accessibilityRole="header">Explorar</Text>
             <Text style={styles.headerSubtitle}>Catálogo verificado en RD</Text>
@@ -133,8 +123,9 @@ const ShoppingScreen = ({ navigation, route }) => {
         <SearchBar
           value={search}
           onChangeText={handleSearch}
+          dynamicPlaceholder={false}
           placeholder="Buscar en Moda, Belleza, Hogar..."
-          onCameraPress={() => navigation.navigate('Search')}
+          onCameraPress={() => navigation.navigate('CameraSearch')}
           onFilterPress={() => setFilterModalOpen(true)}
           activeFilterCount={countActiveFilters(filters)}
         />
@@ -179,25 +170,11 @@ const ShoppingScreen = ({ navigation, route }) => {
             </TouchableOpacity>
           </View>
         }
-        ListFooterComponent={
-          <View style={{ marginTop: spacing.md }}>
-            {loading ? (
-              <SkeletonBanner tone="orange" />
-            ) : (
-              <OrangeBanner
-                kicker="Envío gratis"
-                title={'En compras\nsobre RD$ 1,500'}
-                copy="Garantía 30 días"
-                emoji="🚚"
-                ctaLabel="Ver todo"
-                onPress={() => setCategory('Todo')}
-              />
-            )}
-          </View>
-        }
         ListEmptyComponent={
           loading ? (
-            <SkeletonProductGrid count={4} tone="silver" />
+            <View style={{ paddingHorizontal: layout.screenPadding }}>
+              <SkeletonProductGrid count={4} tone="silver" />
+            </View>
           ) : (
             <View style={styles.empty}>
               <Ionicons name="cube-outline" size={44} color={colors.textMuted} />
@@ -212,6 +189,7 @@ const ShoppingScreen = ({ navigation, route }) => {
           <View style={styles.gridItem}>
             <ProductCard
               product={item}
+              edgeToEdge={true}
               onPress={() => navigation.navigate('Detail', { id: item.id })}
             />
           </View>
@@ -297,22 +275,24 @@ const getStyles = (colors) => StyleSheet.create({
   },
   list: { flex: 1 },
   listContent: {
-    paddingHorizontal: layout.screenPadding,
+    paddingHorizontal: 0,
     paddingTop: spacing.xs,
   },
   columnWrap: {
-    gap: spacing.md,
-    marginBottom: spacing.md,
+    gap: 0,
+    marginBottom: 0,
   },
   gridItem: {
-    flex: 1,
-    maxWidth: '48.5%',
+    width: '50%',
   },
   resultsBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: spacing.md,
+    paddingHorizontal: layout.screenPadding,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
     gap: spacing.sm,
   },
   resultsCount: {

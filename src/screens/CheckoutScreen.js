@@ -17,7 +17,6 @@ import { useTheme } from '../theme/ThemeProvider';
 import { spacing, radius, layout } from '../theme/spacing';
 import PaymentMethodSelector from '../components/checkout/PaymentMethodSelector';
 import PriceSummary from '../components/checkout/PriceSummary';
-import DeliveryGuarantee from '../components/checkout/DeliveryGuarantee';
 import AddressHeader from '../components/checkout/AddressHeader';
 import { detectarProvincia, provinciaNombre } from '../constants/provincias';
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_COST, TAX_RATE } from '../config/constants';
@@ -333,7 +332,7 @@ const CheckoutScreen = ({ navigation }) => {
                 setCode(v);
                 if (couponMessage) setCouponMessage(null);
               }}
-              placeholder="Cupón (ej: SAVE10)"
+              placeholder="Cupón (ej: SCHOPY10)"
               placeholderTextColor={colors.textMuted}
               style={styles.couponInput}
               autoCapitalize="characters"
@@ -371,13 +370,15 @@ const CheckoutScreen = ({ navigation }) => {
         {/* 5. Desglose final */}
         <PriceSummary
           subtotal={subtotal}
+          offerSavings={offerSavings}
           discount={discount}
           shipping={shipping}
           taxes={taxes}
           total={total}
+          itemCount={items.length}
         />
 
-        {/* Legal & Garantías */}
+        {/* Legal */}
         <Text style={styles.legal}>
           Al enviar tu pedido, aceptas nuestros{' '}
           <Text style={styles.legalLink} onPress={() => navigation.navigate('Terms')}>
@@ -389,7 +390,6 @@ const CheckoutScreen = ({ navigation }) => {
           </Text>
           .
         </Text>
-        <DeliveryGuarantee />
       </ScrollView>
 
       {/* Sticky Bottom Confirm Bar */}

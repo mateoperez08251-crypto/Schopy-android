@@ -1,411 +1,779 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  Modal, View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, Image
+  Modal,
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { escapeHtml } from '../utils/validators';
+import { useTheme } from '../theme/ThemeProvider';
 
-const PRIMARY = '#FF2D55'; // App main color
-const DARK = '#111827';
-const GRAY = '#6B7280';
-const BORDER = '#E5E7EB';
-const BG = '#F9FAFB';
+const PAYMENT_LABELS = {
+  card: 'Tarjeta de Crédito / Débito',
+  transfer: 'Transferencia BHD / Popular',
+  toke: 'Pago con Toke',
+  azul: 'Azul del Popular',
+  cash: 'Pago contra Entrega',
+};
 
-/* ── helpers ── */
-const USD_TO_DOP = 59.0;
 const parseNum = (val) => {
-  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (typeof val === 'number') return Number.isNaN(val) ? 0 : val;
   if (!val) return 0;
   const str = String(val).replace(/[^0-9.-]+/g, '');
   const parsed = parseFloat(str);
-  return isNaN(parsed) ? 0 : parsed;
+  return Number.isNaN(parsed) ? 0 : parsed;
 };
-const fmt = (n) => {
-  const inDop = parseNum(n) * USD_TO_DOP;
-  return `RD$ ${inDop.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
-};
+
+const fmt = (n) =>
+  `RD$ ${parseNum(n).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 const formatDRDate = (dateVal) => {
   if (!dateVal) return '';
   const d = new Date(dateVal);
-  if (isNaN(d.getTime())) return dateVal;
+  if (Number.isNaN(d.getTime())) return String(dateVal);
   return new Intl.DateTimeFormat('es-DO', {
     timeZone: 'America/Santo_Domingo',
-    year: 'numeric', month: 'short', day: 'numeric',
-    hour: 'numeric', minute: '2-digit', hour12: true
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
   }).format(d);
 };
-const nowStr = () => formatDRDate(new Date());
 
-const HR = () => <View style={s.hr} />;
+const deriveNcfSuffix = (orderId) => {
+  const str = String(orderId || '');
+  const digits = str.replace(/[^0-9]/g, '');
+  if (digits.length > 0) return digits.slice(-8).padStart(8, '0');
+  if (!str) return '00000001';
+  let hash = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    hash = (hash * 31 + str.charCodeAt(i)) % 100000000;
+  }
+  return String(hash || 1).padStart(8, '0');
+};
 
 /* ════════════════════════════════════════════
-   INVOICE MODAL (B2C / Amazon Style)
+   INVOICE MODAL (Stitch Factura Digital NCF)
 ═══════════════════════════════════════════ */
 const InvoiceModal = ({ visible, onClose, order }) => {
+  const { colors } = useTheme();
+  const s = getStyles(colors);
   const insets = useSafeAreaInsets();
+
+  const [b01Open, setB01Open] = useState(false);
+  const [rncInput, setRncInput] = useState('');
+  const [cleanRnc, setCleanRnc] = useState('');
+  const [b01Saved, setB01Saved] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimer = useRef(null);
+
+  useEffect(() => {
+    setB01Open(false);
+    setRncInput('');
+    setCleanRnc('');
+    setB01Saved(false);
+    setToastMsg('');
+  }, [order?.id, visible]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
+
   if (!order) return null;
 
-  const date = order.date ? formatDRDate(order.date) : nowStr();
-  const items = order.items ?? [{ id: '1', name: order.store ?? 'Artículo', qty: order.qty ?? 1, price: order.total ?? 0 }];
-  const subtotal = items.reduce((acc, i) => acc + (parseNum(i.price) * parseNum(i.qty || 1)), 0);
-  const shipping = 0.00;
-  const tax = +(subtotal * 0.07).toFixed(2);
-  const total = +(subtotal + shipping + tax).toFixed(2);
-  const storeName = order.store ?? 'Vendedor Internacional';
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => {
+      setToastMsg('');
+    }, 2200);
+  };
+
+  const shortId = String(order.id || '0000').slice(0, 8).toUpperCase();
+  const ncfSuffix = deriveNcfSuffix(order.id);
+  const baseNcf = order.ncf ? String(order.ncf) : `B02${ncfSuffix}`;
+  const ncfNumberTail = baseNcf.replace(/^[A-Z]\d{2}/i, '').slice(-8).padStart(8, '0') || ncfSuffix;
+  const effectiveNcf = b01Saved ? `B01${ncfNumberTail}` : baseNcf;
+
+  const date = order.date ? formatDRDate(order.date) : formatDRDate(new Date());
+  const items = Array.isArray(order.items) && order.items.length > 0 ? order.items : [];
+  const itemsGross = items.reduce(
+    (acc, it) => acc + parseNum(it.price) * parseNum(it.quantity ?? it.qty ?? 1),
+    0
+  );
+  const shippingVal = parseNum(order.shippingCost ?? order.shippingFee ?? 0);
+  const discountVal = parseNum(order.discount ?? 0);
+  const totalPaid =
+    order.total != null
+      ? parseNum(order.total)
+      : order.amount != null
+        ? parseNum(order.amount)
+        : Math.max(0, itemsGross - discountVal + shippingVal);
+  const taxableGross = Math.max(0, totalPaid - shippingVal);
+  const subtotalGravado = +(taxableGross / 1.18).toFixed(2);
+  const itbis18 = +(taxableGross - subtotalGravado).toFixed(2);
+
+  const statusLower = String(order.status || '').toLowerCase();
+  const isPaid =
+    order.paymentStatus === 'paid' ||
+    ['delivered', 'entregado', 'completed', 'completado'].includes(statusLower);
+
+  const storeName = order.store || 'Marketplace de Schopy';
+  const carrierName = order.carrier || 'Caribe Express';
+  const shippingObj = order.shipping || {};
+  const customerName =
+    order.customerName || shippingObj.recipient || shippingObj.fullName || 'Consumidor Final';
+  const billedToLabel = b01Saved ? `RNC ${cleanRnc}` : customerName;
+
+  const rawPayMethod = order.paymentMethod || '';
+  const payMethodLabel =
+    PAYMENT_LABELS[String(rawPayMethod).toLowerCase()] || rawPayMethod || 'No especificado';
+
+  const handleApplyB01 = () => {
+    const digits = rncInput.replace(/\D/g, '');
+    if (digits.length !== 9 && digits.length !== 11) {
+      showToast('Escribe un RNC (9 dígitos) o Cédula (11 dígitos) válido');
+      return;
+    }
+    setCleanRnc(digits);
+    setB01Saved(true);
+    setB01Open(false);
+    showToast('Comprobante actualizado a Crédito Fiscal (B01)');
+  };
 
   const handleShare = async () => {
     try {
-      const safeOrderId = escapeHtml(order.id);
+      const safeOrderId = escapeHtml(shortId);
+      const safeNcf = escapeHtml(effectiveNcf);
       const safeDate = escapeHtml(date);
       const safeStore = escapeHtml(storeName);
-      const safeCustomer = escapeHtml(order.customerName ?? 'Cliente Schopy');
-      const safeAddress = escapeHtml(order.address ?? 'Dirección no especificada');
-      const safePhone = escapeHtml(order.phone ?? 'N/A');
-      const safePayMethod = escapeHtml(order.paymentMethod ?? 'Tarjeta');
-      const isPaid = order.paymentStatus === 'paid';
-      const badgeLabel = isPaid ? 'PAGADO ✓' : 'PENDIENTE DE VERIFICACIÓN';
-      const payStatusLine = isPaid
-        ? '<span style="color:#16A34A">✓ Pago procesado con éxito</span>'
-        : '<span style="color:#D97706">⏳ Pago pendiente de verificación</span>';
+      const safeBilledTo = escapeHtml(billedToLabel);
+      const safePayMethod = escapeHtml(payMethodLabel);
+      const safeCarrier = escapeHtml(carrierName);
+      const ncfLabel = b01Saved ? 'Crédito Fiscal (B01)' : 'Consumo (B02)';
+      const badgeLabel = isPaid ? 'Pagada' : 'Pendiente';
+
+      const rowsHtml =
+        items.length > 0
+          ? items
+              .map((it, idx) => {
+                const qty = parseNum(it.quantity ?? it.qty ?? 1);
+                const lineTotal = parseNum(it.price) * qty;
+                const meta = [
+                  it.vendorName || storeName,
+                  `Cant. ${qty}`,
+                  it.size ? `Talla ${it.size}` : null,
+                  it.variant || null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                return `<tr>
+                  <td>${idx + 1}</td>
+                  <td><strong>${escapeHtml(it.name || 'Artículo')}</strong><br/><span style="font-size:11px;color:#6E6E76">${escapeHtml(meta)}</span></td>
+                  <td style="text-align:right;font-weight:700">${escapeHtml(fmt(lineTotal))}</td>
+                </tr>`;
+              })
+              .join('')
+          : '<tr><td colspan="3" style="text-align:center;color:#6E6E76">Sin artículos registrados</td></tr>';
+
+      const discountRowHtml =
+        discountVal > 0
+          ? `<div class="total-row"><span>Descuento aplicado</span><span style="color:#2A7B56">- ${escapeHtml(fmt(discountVal))}</span></div>`
+          : '';
 
       const htmlContent = `
         <html>
           <head>
+            <meta charset="utf-8" />
             <style>
-              body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 30px; color: #111827; }
-              .header { display: flex; align-items: center; border-bottom: 3px solid #FF2D55; padding-bottom: 16px; margin-bottom: 24px; }
-              .brand { font-size: 28px; font-weight: 900; color: #111827; letter-spacing: -1px; }
-              .subtitle { font-size: 13px; color: #6B7280; margin-top: 2px; }
-              .badge { background: ${isPaid ? '#22C55E' : '#F59E0B'}; color: white; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; display: inline-block; }
-              .meta { background: #F3F4F6; border-radius: 10px; padding: 14px 18px; margin-bottom: 20px; }
-              .meta-row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; }
-              .meta-label { color: #6B7280; }
-              .meta-value { font-weight: 700; color: #111827; }
-              .parties { display: flex; gap: 16px; margin-bottom: 20px; }
-              .party { flex: 1; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 8px; padding: 12px; }
-              .party-title { font-size: 10px; font-weight: 800; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
-              .party-name { font-size: 14px; font-weight: 800; color: #111827; }
-              .party-desc { font-size: 12px; color: #6B7280; margin-top: 2px; }
-              table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-              th { background: #FF2D55; color: white; text-align: left; padding: 10px 12px; font-size: 12px; }
-              td { padding: 10px 12px; font-size: 13px; border-bottom: 1px solid #E5E7EB; color: #111827; }
-              tr:nth-child(even) td { background: #F9FAFB; }
-              .totals { text-align: right; margin-bottom: 20px; }
-              .total-row { display: flex; justify-content: flex-end; gap: 80px; font-size: 13px; padding: 4px 0; color: #6B7280; }
-              .grand { font-size: 18px; font-weight: 900; color: #FF2D55; border-top: 2px solid #E5E7EB; padding-top: 10px; margin-top: 8px; display: flex; justify-content: flex-end; gap: 40px; }
-              .payment { background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; padding: 14px; margin-bottom: 24px; font-size: 13px; color: #111827; }
-              .footer { text-align: center; font-size: 11px; color: #9CA3AF; border-top: 1px solid #E5E7EB; padding-top: 20px; line-height: 1.6; }
+              body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 28px; color: #262629; background: #FFFFFF; }
+              .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #B85021; padding-bottom: 14px; margin-bottom: 20px; }
+              .title { font-size: 20px; font-weight: 800; color: #262629; }
+              .sub { font-size: 12px; color: #55555C; margin-top: 2px; }
+              .pill { background: ${isPaid ? '#EDF7F2' : '#FDF6EB'}; color: ${isPaid ? '#2A7B56' : '#A1681F'}; font-size: 11px; font-weight: 700; padding: 5px 12px; border-radius: 50px; }
+              .ncf-pill { background: #FDF1EB; color: #963D16; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 50px; display: inline-block; }
+              .issuer { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+              .meta { background: #F6F7F9; border: 1px solid #F2F3F6; border-radius: 16px; padding: 14px; margin-bottom: 18px; }
+              .meta-grid { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 0; }
+              .meta-label { color: #6E6E76; }
+              .meta-value { font-weight: 700; color: #262629; }
+              table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+              th { background: #F6F7F9; color: #262629; text-align: left; padding: 10px; font-size: 12px; border-bottom: 1px solid #E8EAEE; }
+              td { padding: 10px; font-size: 13px; border-bottom: 1px solid #F2F3F6; color: #262629; vertical-align: top; }
+              .totals { border-top: 1px solid #F2F3F6; padding-top: 12px; }
+              .total-row { display: flex; justify-content: space-between; font-size: 13px; color: #55555C; padding: 4px 0; }
+              .grand { display: flex; justify-content: space-between; font-size: 18px; font-weight: 800; color: #B85021; border-top: 1px solid #E8EAEE; padding-top: 10px; margin-top: 8px; }
+              .footer { margin-top: 24px; text-align: center; font-size: 11px; color: #6E6E76; border-top: 1px solid #F2F3F6; padding-top: 14px; }
             </style>
           </head>
           <body>
             <div class="header">
-              <div style="flex:1">
-                <div class="brand">Schopy</div>
-                <div class="subtitle">Resumen de Compra &nbsp;&nbsp; <span class="badge">${badgeLabel}</span></div>
+              <div>
+                <div class="title">Factura digital</div>
+                <div class="sub">Orden #${safeOrderId} · NCF ${safeNcf}</div>
               </div>
+              <span class="pill">${badgeLabel}</span>
+            </div>
+
+            <div class="issuer">
+              <div>
+                <div style="font-size:15px;font-weight:800;color:#262629">Schopy Marketplace RD</div>
+                <div style="font-size:11px;color:#6E6E76">RNC 1-32-48910-5 · Santo Domingo · ${safeStore}</div>
+              </div>
+              <span class="ncf-pill">${ncfLabel}</span>
             </div>
 
             <div class="meta">
-              <div class="meta-row"><span class="meta-label">Orden N°</span><span class="meta-value">#${safeOrderId}</span></div>
-              <div class="meta-row"><span class="meta-label">Fecha</span><span class="meta-value">${safeDate}</span></div>
-              <div class="meta-row"><span class="meta-label">Total del pedido</span><span class="meta-value" style="color:#FF2D55">${escapeHtml(fmt(total))}</span></div>
-            </div>
-
-            <div class="parties">
-              <div class="party">
-                <div class="party-title">Vendido por</div>
-                <div class="party-name">${safeStore}</div>
-                <div class="party-desc">Marketplace de Schopy</div>
-              </div>
-              <div class="party">
-                <div class="party-title">Enviado a</div>
-                <div class="party-name">${safeCustomer}</div>
-                <div class="party-desc">${safeAddress}</div>
-                <div class="party-desc">Tel: ${safePhone}</div>
-              </div>
+              <div class="meta-grid"><span class="meta-label">Número de NCF</span><span class="meta-value">${safeNcf}</span></div>
+              <div class="meta-grid"><span class="meta-label">Fecha de emisión</span><span class="meta-value">${safeDate}</span></div>
+              <div class="meta-grid"><span class="meta-label">Facturado a</span><span class="meta-value">${safeBilledTo}</span></div>
+              <div class="meta-grid"><span class="meta-label">Método de pago</span><span class="meta-value">${safePayMethod}</span></div>
             </div>
 
             <table>
-              <tr><th>#</th><th>Producto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr>
-              ${items.map((i, idx) => `<tr><td>${idx+1}</td><td>${escapeHtml(i.name)}</td><td>${parseNum(i.qty || 1)}</td><td>${escapeHtml(fmt(i.price))}</td><td><strong>${escapeHtml(fmt(parseNum(i.price) * parseNum(i.qty || 1)))}</strong></td></tr>`).join('')}
+              <tr><th>#</th><th>Detalle de artículos</th><th style="text-align:right">Total</th></tr>
+              ${rowsHtml}
             </table>
 
             <div class="totals">
-              <div class="total-row"><span>Subtotal</span><span>${escapeHtml(fmt(subtotal))}</span></div>
-              <div class="total-row"><span>Envío y manejo</span><span>${escapeHtml(fmt(shipping))}</span></div>
-              <div class="total-row"><span>Impuestos (7%)</span><span>${escapeHtml(fmt(tax))}</span></div>
-              <div class="grand"><span>Total Final</span><span>${escapeHtml(fmt(total))}</span></div>
-            </div>
-
-            <div class="payment">
-              💳 <strong>Método de pago:</strong> ${safePayMethod}<br/>
-              ${payStatusLine}
+              <div class="total-row"><span>Subtotal gravado</span><span>${escapeHtml(fmt(subtotalGravado))}</span></div>
+              <div class="total-row"><span>ITBIS (18% incluido)</span><span>${escapeHtml(fmt(itbis18))}</span></div>
+              ${discountRowHtml}
+              <div class="total-row"><span>Envío (${safeCarrier})</span><span style="color:#2A7B56">${shippingVal === 0 ? 'Gratis' : escapeHtml(fmt(shippingVal))}</span></div>
+              <div class="grand"><span style="color:#262629">${isPaid ? 'Total pagado' : 'Total del pedido'}</span><span>${escapeHtml(fmt(totalPaid))}</span></div>
             </div>
 
             <div class="footer">
-              Gracias por tu compra en Schopy 🎉<br/>
-              Este documento es un comprobante electrónico de tu orden.<br/>
-              Para soporte visita <strong>www.schopy.com</strong>
+              Comprobante fiscal electrónico emitido por Schopy Marketplace RD.
             </div>
           </body>
         </html>
       `;
 
       const { uri } = await Print.printToFileAsync({ html: htmlContent, base64: false });
-      await Sharing.shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf', dialogTitle: 'Compartir Factura PDF' });
+      await Sharing.shareAsync(uri, {
+        UTI: '.pdf',
+        mimeType: 'application/pdf',
+        dialogTitle: 'Compartir Comprobante PDF',
+      });
+      showToast('Comprobante listo');
     } catch (error) {
       if (typeof __DEV__ !== 'undefined' && __DEV__) {
         console.log('Error generating PDF:', error);
       }
+      showToast('No se pudo compartir el comprobante');
     }
   };
-
 
   return (
     <Modal visible={visible} animationType="slide" transparent statusBarTranslucent>
       <View style={s.overlay}>
-        <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
-
-          {/* ── Handle ── */}
+        <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <View style={s.handle} />
 
-          {/* ── Toolbar ── */}
-          <View style={s.toolbar}>
-            <Text style={s.toolbarTitle}>Resumen de Orden</Text>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TouchableOpacity onPress={handleShare} style={s.closeBtn}>
-                <Ionicons name="share-outline" size={22} color={DARK} />
+          {/* HEADER */}
+          <View style={s.header}>
+            <View style={s.headerLeft}>
+              <TouchableOpacity
+                onPress={onClose}
+                style={s.backBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Volver a detalles del envío"
+                activeOpacity={0.8}
+              >
+                <Ionicons name="arrow-back" size={20} color={colors.text} />
               </TouchableOpacity>
-              <TouchableOpacity onPress={onClose} style={s.closeBtn}>
-                <Ionicons name="close" size={22} color={DARK} />
-              </TouchableOpacity>
+              <View style={s.headerTitleWrap}>
+                <Text style={s.headerTitle} numberOfLines={1}>
+                  Factura digital
+                </Text>
+                <Text style={s.headerSub} numberOfLines={1}>
+                  Orden #{shortId} · NCF {effectiveNcf}
+                </Text>
+              </View>
+            </View>
+
+            <View
+              style={[
+                s.statusPill,
+                { backgroundColor: isPaid ? colors.successSoft : colors.warningSoft },
+              ]}
+            >
+              <Text
+                style={[
+                  s.statusPillText,
+                  { color: isPaid ? colors.success : colors.warning },
+                ]}
+              >
+                {isPaid ? 'Pagada' : 'Pendiente'}
+              </Text>
             </View>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16 }}>
-            {/* ══════════ PAPER ══════════ */}
-            <View style={s.paper}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={s.scrollContent}
+          >
+            {/* CARD 1: COMPROBANTE FISCAL DGII / RD */}
+            <View style={s.card}>
+              <View style={s.issuerRow}>
+                <View style={s.issuerLeft}>
+                  <Text style={s.brand} numberOfLines={1}>
+                    Schopy Marketplace RD
+                  </Text>
+                  <Text style={s.brandSub}>RNC 1-32-48910-5 · Santo Domingo</Text>
+                </View>
 
-              {/* ── HEAD ── */}
-              <View style={s.head}>
-                <Image
-                  source={require('../../assets/icon.png')}
-                  style={s.logo}
-                  resizeMode="contain"
-                  accessible={true}
-                  accessibilityRole="image"
-                  accessibilityLabel="Logotipo de Schopy"
-                  alt="Logotipo de Schopy"
-                />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={s.brand}>Schopy</Text>
-                  <Text style={s.brandSub}>Recibo de Compra</Text>
+                <View style={s.ncfBadge}>
+                  <Text style={s.ncfBadgeText}>
+                    {b01Saved ? 'Crédito Fiscal (B01)' : 'Consumo (B02)'}
+                  </Text>
                 </View>
               </View>
 
-              {/* ── INVOICE META ── */}
-              <View style={s.metaWrap}>
-                <View style={s.metaRow}>
-                  <Text style={s.metaLabel}>Orden N°</Text>
-                  <Text style={s.metaValue}>#{order.id}</Text>
-                </View>
-                <View style={s.metaRow}>
-                  <Text style={s.metaLabel}>Fecha de pedido</Text>
-                  <Text style={s.metaValue}>{date}</Text>
-                </View>
-                <View style={[s.metaRow, { borderBottomWidth: 0 }]}>
-                  <Text style={s.metaLabel}>Total del pedido</Text>
-                  <Text style={[s.metaValue, { color: PRIMARY, fontWeight: '800' }]}>{fmt(total)}</Text>
-                </View>
-              </View>
-
-              <HR />
-
-              {/* ── VENDEDOR / COMPRADOR ── */}
-              <View style={s.partiesWrap}>
-                <View style={s.partyBox}>
-                  <Text style={s.partyTitle}>Vendido por</Text>
-                  <Text style={s.partyName}>{storeName}</Text>
-                  <Text style={s.partyDesc}>Marketplace de Schopy</Text>
-                </View>
-
-                <View style={s.partyBox}>
-                  <Text style={s.partyTitle}>Enviado a</Text>
-                  <Text style={s.partyName}>{order.customerName ?? 'Cliente Schopy'}</Text>
-                  <Text style={s.partyDesc}>{order.address ?? 'Dirección no especificada'}</Text>
-                  <Text style={s.partyDesc}>Tel: {order.phone ?? 'N/A'}</Text>
-                </View>
-              </View>
-
-              <HR />
-
-              {/* ── ITEMS ── */}
-              <View style={s.section}>
-                <Text style={s.sectionTitle}>Detalles del Pedido</Text>
-                {items.map((item, i) => (
-                  <View key={item.id ?? i} style={s.itemRow}>
-                    <View style={s.itemQtyBox}>
-                      <Text style={s.itemQtyText}>{item.qty}x</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.itemName}>{item.name}</Text>
-                      <Text style={s.itemPriceUnit}>{fmt(item.price)} c/u</Text>
-                    </View>
-                    <Text style={s.itemTotal}>{fmt(parseNum(item.price) * parseNum(item.qty || 1))}</Text>
+              {/* 2x2 METADATA GRID */}
+              <View style={s.metaGrid}>
+                <View style={s.metaPairRow}>
+                  <View style={s.metaCell}>
+                    <Text style={s.metaLabel}>Número de NCF</Text>
+                    <Text style={s.metaValue}>{effectiveNcf}</Text>
                   </View>
-                ))}
-              </View>
-
-              <HR />
-
-              {/* ── TOTALS ── */}
-              <View style={s.totalsWrap}>
-                <View style={s.totalRow}>
-                  <Text style={s.totalKey}>Subtotal de los productos:</Text>
-                  <Text style={s.totalVal}>{fmt(subtotal)}</Text>
+                  <View style={[s.metaCell, s.metaCellRight]}>
+                    <Text style={s.metaLabel}>Fecha de emisión</Text>
+                    <Text style={[s.metaValue, s.textRight]}>{date}</Text>
+                  </View>
                 </View>
-                <View style={s.totalRow}>
-                  <Text style={s.totalKey}>Envío y manejo:</Text>
-                  <Text style={s.totalVal}>{fmt(shipping)}</Text>
-                </View>
-                <View style={s.totalRow}>
-                  <Text style={s.totalKey}>Impuestos estimados:</Text>
-                  <Text style={s.totalVal}>{fmt(tax)}</Text>
-                </View>
-                <View style={[s.totalRow, { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: BORDER }]}>
-                  <Text style={s.grandTotalKey}>Total Final:</Text>
-                  <Text style={s.grandTotalVal}>{fmt(total)}</Text>
-                </View>
-              </View>
 
-              <HR />
-
-              {/* ── PAGO ── */}
-              <View style={s.section}>
-                <Text style={s.sectionTitle}>Información de Pago</Text>
-                <View style={s.paymentBox}>
-                  {(() => {
-                    const method = order.paymentMethod ?? 'Visa terminada en 4321';
-                    const isVisa = method.toLowerCase().includes('visa');
-                    const isMaster = method.toLowerCase().includes('master');
-                    return (
-                      <View style={{ width: 42, height: 28, justifyContent: 'center', alignItems: 'center' }}>
-                        {isVisa ? (
-                          <View style={{ width: 38, height: 24, backgroundColor: '#1A1F71', borderRadius: 4, justifyContent: 'center', alignItems: 'center' }}>
-                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.5 }}>VISA</Text>
-                          </View>
-                        ) : isMaster ? (
-                          <View style={{ width: 38, height: 24, backgroundColor: '#222', borderRadius: 4, justifyContent: 'center', alignItems: 'center' }}>
-                            <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: '#EB001B', position: 'absolute', left: 6 }} />
-                            <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: '#F79E1B', position: 'absolute', right: 6, opacity: 0.9 }} />
-                          </View>
-                        ) : (
-                          <Ionicons name="card" size={24} color={PRIMARY} />
-                        )}
-                      </View>
-                    );
-                  })()}
-                  <View style={{ marginLeft: 12 }}>
-                    <Text style={s.paymentMethod}>{order.paymentMethod ?? 'Tarjeta'}</Text>
-                    <Text style={[s.paymentStatus, order.paymentStatus !== 'paid' && { color: '#D97706' }]}>
-                      {order.paymentStatus === 'paid' ? 'Pago procesado con éxito' : 'Pago pendiente de verificación'}
+                <View style={[s.metaPairRow, s.metaPairDivider]}>
+                  <View style={s.metaCell}>
+                    <Text style={s.metaLabel}>Facturado a</Text>
+                    <Text style={s.metaValue} numberOfLines={1}>
+                      {billedToLabel}
+                    </Text>
+                  </View>
+                  <View style={[s.metaCell, s.metaCellRight]}>
+                    <Text style={s.metaLabel}>Método de pago</Text>
+                    <Text style={[s.metaValue, s.textRight]} numberOfLines={1}>
+                      {payMethodLabel}
                     </Text>
                   </View>
                 </View>
               </View>
 
-              {/* ── FOOTER ── */}
-              <View style={s.footer}>
-                <Text style={s.footerText}>Gracias por tu compra en Schopy.</Text>
-                <Text style={s.footerText}>Para consultas sobre este pedido, contacta directamente al vendedor o visita la sección de Ayuda en la app.</Text>
+              {/* LINE ITEMS */}
+              <View style={s.itemsSection}>
+                <Text style={s.sectionTitle}>Detalle de artículos</Text>
+                {items.length === 0 ? (
+                  <Text style={s.emptyItemsText}>Sin artículos registrados</Text>
+                ) : (
+                  items.map((item, idx) => {
+                    const qty = parseNum(item.quantity ?? item.qty ?? 1);
+                    const lineTotal = parseNum(item.price) * qty;
+                    const metaText = [
+                      item.vendorName || storeName,
+                      `Cant. ${qty}`,
+                      item.size ? `Talla ${item.size}` : null,
+                      item.variant || null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <View
+                        key={item.id ?? idx}
+                        style={[s.itemRow, idx === items.length - 1 && s.itemRowLast]}
+                      >
+                        <View style={s.itemLeft}>
+                          <Text style={s.itemName} numberOfLines={1}>
+                            {item.name || 'Artículo'}
+                          </Text>
+                          <Text style={s.itemMeta} numberOfLines={1}>
+                            {metaText}
+                          </Text>
+                        </View>
+                        <Text style={s.itemPrice}>{fmt(lineTotal)}</Text>
+                      </View>
+                    );
+                  })
+                )}
               </View>
 
+              {/* TAX & TOTAL BREAKDOWN */}
+              <View style={s.totalsSection}>
+                <View style={s.totalRow}>
+                  <Text style={s.totalKey}>Subtotal gravado</Text>
+                  <Text style={s.totalVal}>{fmt(subtotalGravado)}</Text>
+                </View>
+                <View style={s.totalRow}>
+                  <Text style={s.totalKey}>ITBIS (18% incluido)</Text>
+                  <Text style={s.totalVal}>{fmt(itbis18)}</Text>
+                </View>
+                {discountVal > 0 && (
+                  <View style={s.totalRow}>
+                    <Text style={s.totalKey}>Descuento aplicado</Text>
+                    <Text style={[s.totalVal, { color: colors.success }]}>
+                      - {fmt(discountVal)}
+                    </Text>
+                  </View>
+                )}
+                <View style={[s.totalRow, s.totalShippingRow]}>
+                  <Text style={s.totalKey}>Envío ({carrierName})</Text>
+                  <Text
+                    style={[
+                      s.totalVal,
+                      shippingVal === 0 && { color: colors.success, fontWeight: '700' },
+                    ]}
+                  >
+                    {shippingVal === 0 ? 'Gratis' : fmt(shippingVal)}
+                  </Text>
+                </View>
+                <View style={s.grandRow}>
+                  <Text style={s.grandKey}>
+                    {isPaid ? 'Total pagado' : 'Total del pedido'}
+                  </Text>
+                  <Text style={s.grandVal}>{fmt(totalPaid)}</Text>
+                </View>
+              </View>
             </View>
+
+            {/* CARD 2: CREDITO FISCAL B01 OPCIONAL */}
+            <View style={s.card}>
+              <View style={s.b01HeaderRow}>
+                <View style={s.b01Copy}>
+                  <Text style={s.b01Title}>¿Necesitas crédito fiscal (B01)?</Text>
+                  <Text style={s.b01Sub}>
+                    Agrega tu RNC o Cédula para actualizar el NCF
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={s.b01ToggleBtn}
+                  onPress={() => setB01Open((v) => !v)}
+                  activeOpacity={0.85}
+                >
+                  <Text style={s.b01ToggleText}>
+                    {b01Saved ? 'Editar RNC' : 'Agregar RNC'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {b01Open && (
+                <View style={s.b01Form}>
+                  <TextInput
+                    style={s.b01Input}
+                    value={rncInput}
+                    onChangeText={setRncInput}
+                    placeholder="Escribe tu RNC o Cédula aquí"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="numeric"
+                    maxLength={13}
+                    accessibilityLabel="RNC o Cédula"
+                  />
+                  <TouchableOpacity
+                    style={s.b01SubmitBtn}
+                    onPress={handleApplyB01}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={s.b01SubmitText}>Actualizar comprobante a B01</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
+            {/* PRIMARY SHARE BUTTON */}
+            <TouchableOpacity
+              style={s.shareBtn}
+              onPress={handleShare}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Compartir comprobante"
+            >
+              <Ionicons name="share-outline" size={18} color="#FFFFFF" />
+              <Text style={s.shareBtnText}>Compartir comprobante</Text>
+            </TouchableOpacity>
           </ScrollView>
 
-          {/* ── CTA ── */}
-          <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
-            <TouchableOpacity style={s.cta} onPress={onClose} activeOpacity={0.85}>
-              <Text style={s.ctaLabel}>Cerrar</Text>
-            </TouchableOpacity>
-          </View>
-
+          {toastMsg ? (
+            <View style={s.toastPill} pointerEvents="none">
+              <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
+              <Text style={s.toastText}>{toastMsg}</Text>
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
   );
 };
 
-/* ════════════════════════════════════════════ STYLES */
-const s = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: BG, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', paddingTop: 8 },
-  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D1D5DB', alignSelf: 'center', marginBottom: 12 },
-  toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 16 },
-  toolbarTitle: { fontSize: 18, fontWeight: '800', color: DARK },
-  closeBtn: { padding: 6, backgroundColor: '#E5E7EB', borderRadius: 20 },
+const getStyles = (colors) =>
+  StyleSheet.create({
+    overlay: {
+      flex: 1,
+      backgroundColor: 'rgba(15, 23, 42, 0.52)',
+      justifyContent: 'flex-end',
+    },
+    sheet: {
+      backgroundColor: colors.background,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      maxHeight: '94%',
+      paddingTop: 8,
+    },
+    handle: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderStrong,
+      alignSelf: 'center',
+      marginBottom: 8,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+    },
+    headerLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minWidth: 0,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerTitleWrap: { flex: 1, minWidth: 0 },
+    headerTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
+    headerSub: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+    statusPill: {
+      borderRadius: 50,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    statusPillText: { fontSize: 11, fontWeight: '700' },
 
-  paper: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: BORDER,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
+    scrollContent: { padding: 20, gap: 16, paddingBottom: 28 },
+    card: {
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 16,
+      gap: 14,
+    },
+    issuerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+      paddingBottom: 12,
+    },
+    issuerLeft: { flex: 1, minWidth: 0 },
+    brand: { fontSize: 15, fontWeight: '800', color: colors.text },
+    brandSub: {
+      fontSize: 11,
+      color: colors.textMuted,
+      marginTop: 2,
+      fontVariant: ['tabular-nums'],
+    },
+    ncfBadge: {
+      borderRadius: 50,
+      backgroundColor: colors.primaryLight,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    ncfBadgeText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.primaryDark || colors.primary,
+    },
 
-  head: { flexDirection: 'row', alignItems: 'center', padding: 20, backgroundColor: '#fff' },
-  logo: { width: 40, height: 40, borderRadius: 8 },
-  brand: { fontSize: 20, fontWeight: '900', color: DARK, letterSpacing: -0.5 },
-  brandSub: { fontSize: 13, color: GRAY, marginTop: 2 },
+    metaGrid: {
+      borderRadius: 16,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 12,
+      gap: 10,
+    },
+    metaPairRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    metaPairDivider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+      paddingTop: 10,
+    },
+    metaCell: { flex: 1, gap: 2, minWidth: 0 },
+    metaCellRight: { alignItems: 'flex-end' },
+    metaLabel: { fontSize: 11, color: colors.textMuted },
+    metaValue: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.text,
+      fontVariant: ['tabular-nums'],
+    },
+    textRight: { textAlign: 'right' },
 
-  metaWrap: { backgroundColor: '#F3F4F6', paddingHorizontal: 20, paddingVertical: 8 },
-  metaRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
-  metaLabel: { fontSize: 13, color: GRAY, fontWeight: '500' },
-  metaValue: { fontSize: 13, color: DARK, fontWeight: '700' },
+    itemsSection: { gap: 8 },
+    sectionTitle: { fontSize: 13, fontWeight: '800', color: colors.text },
+    emptyItemsText: { fontSize: 12, color: colors.textMuted, paddingVertical: 4 },
+    itemRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: 10,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+    itemRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
+    itemLeft: { flex: 1, minWidth: 0, gap: 2 },
+    itemName: { fontSize: 13, fontWeight: '600', color: colors.text },
+    itemMeta: { fontSize: 11, color: colors.textMuted },
+    itemPrice: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.text,
+      fontVariant: ['tabular-nums'],
+    },
 
-  hr: { height: 1, backgroundColor: BORDER, marginHorizontal: 20, marginVertical: 16 },
+    totalsSection: { gap: 6, paddingTop: 4 },
+    totalRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    totalShippingRow: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+      paddingBottom: 10,
+    },
+    totalKey: { fontSize: 12, color: colors.textSecondary },
+    totalVal: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.text,
+      fontVariant: ['tabular-nums'],
+    },
+    grandRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      paddingTop: 6,
+    },
+    grandKey: { fontSize: 16, fontWeight: '800', color: colors.text },
+    grandVal: {
+      fontSize: 20,
+      fontWeight: '900',
+      color: colors.primary,
+      fontVariant: ['tabular-nums'],
+    },
 
-  partiesWrap: { paddingHorizontal: 20, gap: 16 },
-  partyBox: { flex: 1 },
-  partyTitle: { fontSize: 11, fontWeight: '700', color: GRAY, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
-  partyName: { fontSize: 14, fontWeight: '800', color: DARK, marginBottom: 2 },
-  partyDesc: { fontSize: 13, color: GRAY, lineHeight: 18 },
+    b01HeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    b01Copy: { flex: 1, minWidth: 0, gap: 2 },
+    b01Title: { fontSize: 13, fontWeight: '800', color: colors.text },
+    b01Sub: { fontSize: 12, color: colors.textMuted },
+    b01ToggleBtn: {
+      minHeight: 36,
+      borderRadius: 50,
+      backgroundColor: colors.primaryLight,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      paddingHorizontal: 14,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    b01ToggleText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.primaryDark || colors.primary,
+    },
+    b01Form: {
+      gap: 10,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    b01Input: {
+      minHeight: 44,
+      borderRadius: 16,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      fontSize: 14,
+      color: colors.text,
+    },
+    b01SubmitBtn: {
+      minHeight: 44,
+      borderRadius: 50,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 16,
+    },
+    b01SubmitText: { fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
 
-  section: { paddingHorizontal: 20 },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: DARK, marginBottom: 12 },
+    shareBtn: {
+      minHeight: 48,
+      borderRadius: 50,
+      backgroundColor: colors.primary,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    shareBtnText: { fontSize: 15, fontWeight: '800', color: '#FFFFFF' },
 
-  itemRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16 },
-  itemQtyBox: { backgroundColor: '#F3F4F6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, marginRight: 12 },
-  itemQtyText: { fontSize: 13, fontWeight: '800', color: DARK },
-  itemName: { fontSize: 14, color: DARK, fontWeight: '600', lineHeight: 20 },
-  itemPriceUnit: { fontSize: 13, color: GRAY, marginTop: 2 },
-  itemTotal: { fontSize: 15, fontWeight: '800', color: DARK, marginLeft: 12 },
-
-  totalsWrap: { paddingHorizontal: 20 },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  totalKey: { fontSize: 13, color: GRAY },
-  totalVal: { fontSize: 13, color: DARK, fontWeight: '600' },
-  grandTotalKey: { fontSize: 16, fontWeight: '800', color: DARK },
-  grandTotalVal: { fontSize: 18, fontWeight: '900', color: PRIMARY },
-
-  paymentBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F9FAFB', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: BORDER },
-  paymentMethod: { fontSize: 14, fontWeight: '700', color: DARK },
-  paymentStatus: { fontSize: 12, color: '#10B981', fontWeight: '600', marginTop: 2 },
-
-  footer: { backgroundColor: '#F9FAFB', padding: 20, marginTop: 16, borderTopWidth: 1, borderTopColor: BORDER },
-  footerText: { fontSize: 12, color: GRAY, textAlign: 'center', lineHeight: 18, marginBottom: 4 },
-
-  cta: { alignItems: 'center', justifyContent: 'center', paddingVertical: 16, borderRadius: 16, backgroundColor: DARK },
-  ctaLabel: { color: '#fff', fontWeight: '800', fontSize: 16 },
-});
+    toastPill: {
+      position: 'absolute',
+      bottom: 24,
+      alignSelf: 'center',
+      borderRadius: 50,
+      backgroundColor: colors.text,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      elevation: 6,
+    },
+    toastText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
+  });
 
 export default InvoiceModal;

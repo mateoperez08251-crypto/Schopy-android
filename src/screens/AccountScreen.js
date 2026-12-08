@@ -1,800 +1,1053 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View,
   Text,
   Image,
   ScrollView,
   TouchableOpacity,
-  TextInput,
-  Modal,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   StyleSheet,
-  Dimensions,
+  Modal,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
-import { MAX_TEXT_FIELD } from '../utils/validators';
-import ActivityCards from '../components/ActivityCards';
-import WalletCards from '../components/WalletCards';
-import QuickSupport from '../components/QuickSupport';
-import { useTheme } from "../theme/ThemeProvider";
-import { spacing, radius } from '../theme/spacing';
-const Haptics = { impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {}, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} };
+import { useTheme } from '../theme/ThemeProvider';
+import { radius } from '../theme/spacing';
+import { useToast } from '../components/Toast';
 
-const { width } = Dimensions.get('window');
-
-const MOCK_BRANDS = [
-  { id: '1', name: 'Nike', image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&q=80' },
-  { id: '2', name: 'Adidas', image: 'https://images.unsplash.com/photo-1518002171953-a080ee817e1f?w=100&q=80' },
-  { id: '3', name: 'Zara', image: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?w=100&q=80' },
-  { id: '4', name: 'H&M', image: 'https://images.unsplash.com/photo-1489987707023-afc66fce7c09?w=100&q=80' },
-  { id: '5', name: 'Puma', image: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?w=100&q=80' },
+const TIERS = [
+  { key: 'Bronce', min: 0, multiplier: '1x pts' },
+  { key: 'Plata', min: 500, multiplier: '1.2x pts' },
+  { key: 'Oro', min: 2000, multiplier: '1.5x pts' },
+  { key: 'Platino', min: 5000, multiplier: '2x pts' },
 ];
 
-const MOCK_SIZES = [
-  { id: 's1', label: 'Camisas', value: 'M' },
-  { id: 's2', label: 'Pantalón', value: '32' },
-  { id: 's3', label: 'Calzado', value: '42' },
-];
+const resolveTierInfo = (points) => {
+  let current = TIERS[0];
+  let next = TIERS[1];
+  for (let i = 0; i < TIERS.length; i += 1) {
+    if (points >= TIERS[i].min) {
+      current = TIERS[i];
+      next = TIERS[i + 1] || null;
+    }
+  }
+  return { current, next };
+};
 
-const ORDER_STATUSES = [
-  { id: 'all', label: 'Todos', icon: 'apps-outline' },
-  { id: 'processing', label: 'Procesando', icon: 'time-outline' },
-  { id: 'shipping', label: 'Enviando', icon: 'rocket-outline' },
-  { id: 'delivered', label: 'Entregado', icon: 'checkmark-done-outline' },
-  { id: 'returns', label: 'Devoluciones', icon: 'refresh-outline' },
-  { id: 'cancelled', label: 'Cancelados', icon: 'close-circle-outline' },
-];
+const maskEmail = (email = '') => {
+  const str = String(email || '').trim();
+  const at = str.indexOf('@');
+  if (at <= 1) return str;
+  const local = str.slice(0, at);
+  const domain = str.slice(at + 1);
+  return `${local.slice(0, 2)}***@${domain}`;
+};
 
-const StatusChip = ({ icon, label, onPress }) => {
-  const {
-    colors: colors
-  } = useTheme();
-
-  const styles = getStyles(colors);
-
-  return (
-    <TouchableOpacity onPress={(e) => {
-      Haptics.selectionAsync();
-      if (onPress) onPress(e);
-    }} activeOpacity={0.85} style={styles.statusChip}>
-      <View style={styles.statusIconWrap}>
-        <Ionicons name={icon} size={14} color={colors.primary} />
-      </View>
-      <Text style={styles.statusLabel}>{label}</Text>
-    </TouchableOpacity>
-  );
+const getInitials = (name = '') => {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 };
 
 const AccountScreen = ({ navigation }) => {
-  const {
-    colors: colors
-  } = useTheme();
-
-  const styles = getStyles(colors);
-
+  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const favoritesCount = useStore((s) => s.products.filter((p) => p.inWishlist).length);
-  const followedStoresCount = useStore((s) => s.followedStores?.length || 0);
-  const reviewsCount = 0;
+  const showToast = useToast();
+
+  const user = useStore((s) => s.user);
+  const userPoints = useStore((s) => s.userPoints);
   const userProfile = useStore((s) => s.userProfile);
+  const followedStores = useStore((s) => s.followedStores);
+  const orders = useStore((s) => s.orders);
+  const wishlistIds = useStore((s) => s.wishlistIds);
+  const recentlyViewed = useStore((s) => s.recentlyViewed);
+  const address = useStore((s) => s.address);
+  const hasUnreadNotifications = useStore((s) => s.hasUnreadNotifications);
+
   const subscribeProfile = useStore((s) => s.subscribeProfile);
   const unsubscribeProfile = useStore((s) => s.unsubscribeProfile);
-  
-  const addressesCount = useStore((s) => s.addresses?.length || 0);
   const subscribeAddresses = useStore((s) => s.subscribeAddresses);
   const unsubscribeAddresses = useStore((s) => s.unsubscribeAddresses);
+  const subscribeOrders = useStore((s) => s.subscribeOrders);
+  const updateUserName = useStore((s) => s.updateUserName);
+
+  const [benefitsOpen, setBenefitsOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [savingName, setSavingName] = useState(false);
 
   useEffect(() => {
     subscribeProfile();
-    if(subscribeAddresses) subscribeAddresses();
+    subscribeAddresses();
+    subscribeOrders();
     return () => {
       unsubscribeProfile();
-      if(unsubscribeAddresses) unsubscribeAddresses();
+      unsubscribeAddresses();
     };
-  }, []);
+  }, [subscribeProfile, unsubscribeProfile, subscribeAddresses, unsubscribeAddresses, subscribeOrders]);
 
+  const points = Math.max(0, Number(userPoints || 0));
+  const { current: currentTier, next: nextTier } = resolveTierInfo(points);
+  const tierName = currentTier.key;
+  const saldoRd = Math.floor(points / 5);
+  const progressPct = Math.min(100, Math.round((points / 5000) * 100));
+  const remainingPts = nextTier ? Math.max(0, nextTier.min - points) : 0;
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'buenos días ☀️';
-    if (hour < 18) return 'buenas tardes ☕';
-    return 'buenas noches 🌙';
-  };
-  const greeting = getGreeting();
-
-  const points = useStore((s) => s.userPoints || 0);
-  let tierTitle = "Miembro Platanito";
-  let tierHint = "Sigue comprando para subir de nivel";
-  let tierProgress = 30; // porcentaje
-  if (points >= 1000) {
-    tierTitle = "Miembro Cepa";
-    tierProgress = 100;
-    tierHint = "¡Eres un dominicano de pura cepa!";
-  } else if (points >= 500) {
-    tierTitle = "Miembro Plátano";
-    tierProgress = (points / 1000) * 100;
-    tierHint = `Te faltan ${1000 - points} pts para ser Miembro Cepa`;
-  } else {
-    tierTitle = "Miembro Platanito";
-    tierProgress = (points / 500) * 100;
-    tierHint = `Te faltan ${500 - points} pts para ser Miembro Plátano`;
-  }
-
-  const user = useStore((s) => s.user);
-  const updateUserName = useStore((s) => s.updateUserName);
-
-  const displayName =
-    (user && user.name) ||
-    (user && user.email ? user.email.split('@')[0] : 'Usuario');
-  const displayEmail = (user && user.email) || '';
-  const avatarUri = (user && user.picture) || null;
-
-  const [editOpen, setEditOpen] = useState(false);
-  const [editName, setEditName] = useState(displayName);
-  const [editError, setEditError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [isEmailVisible, setIsEmailVisible] = useState(false);
-
-  const maskEmail = (email) => {
-    if (!email) return '';
-    const parts = email.split('@');
-    if (parts.length !== 2) return email;
-    const name = parts[0];
-    if (name.length <= 3) return name + '***@' + parts[1];
-    return name.slice(0, 3) + '***@' + parts[1];
-  };
-
-  useEffect(() => {
-    if (editOpen) {
-      setEditName(displayName);
-      setEditError('');
-    }
-  }, [editOpen, displayName]);
-
-  const handleSaveName = async () => {
-    if (saving) return;
-    setEditError('');
-    const trimmed = editName.trim();
-    if (!trimmed) {
-      setEditError('Ingresa un nombre.');
-      return;
-    }
-    if (trimmed === displayName) {
-      setEditOpen(false);
-      return;
-    }
-    setSaving(true);
-    try {
-      const result = await updateUserName(trimmed);
-      if (!result.ok) {
-        setEditError(result.error || 'No se pudo actualizar.');
-        return;
+  const { totalSaved, freeShippingCount, activeCount } = useMemo(() => {
+    let saved = 0;
+    let free = 0;
+    let active = 0;
+    for (const o of orders) {
+      saved += Number(o.discount || 0);
+      if (Number(o.shippingCost ?? o.shippingFee ?? 0) === 0) free += 1;
+      const st = String(o.status || '').toLowerCase();
+      if (
+        st !== 'delivered' &&
+        st !== 'entregado' &&
+        st !== 'completed' &&
+        st !== 'completado' &&
+        st !== 'cancelled' &&
+        st !== 'cancelado' &&
+        st !== 'returned' &&
+        st !== 'devuelto'
+      ) {
+        active += 1;
       }
-      setEditOpen(false);
-    } finally {
-      setSaving(false);
     }
-  };
+    return { totalSaved: saved, freeShippingCount: free, activeCount: active };
+  }, [orders]);
+
+  const displayName = user?.displayName || user?.name || 'Tu cuenta Schopy';
+  const avatarUri = user?.photoURL || user?.picture || null;
+  const subIdentity =
+    [maskEmail(user?.email), address?.city].filter(Boolean).join(' · ') ||
+    'Completa tu perfil · República Dominicana';
+
+  const openEditModal = useCallback(() => {
+    setDraftName(user?.displayName || user?.name || '');
+    setEditOpen(true);
+  }, [user]);
+
+  const handleSaveName = useCallback(async () => {
+    const clean = draftName.trim();
+    if (clean.length < 2) {
+      showToast('Ingresa al menos 2 caracteres', 'error');
+      return;
+    }
+    setSavingName(true);
+    try {
+      const res = await updateUserName?.(clean);
+      if (res === false || res?.ok === false) {
+        showToast(res?.error || 'No se pudo actualizar el nombre', 'error');
+      } else {
+        showToast('Nombre actualizado', 'success');
+        setEditOpen(false);
+      }
+    } catch {
+      showToast('Error al actualizar el nombre', 'error');
+    } finally {
+      setSavingName(false);
+    }
+  }, [draftName, updateUserName, showToast]);
+
+  const quickActions = useMemo(
+    () => [
+      {
+        id: 'orders',
+        title: 'Mis pedidos',
+        meta: activeCount > 0 ? `${activeCount} en ruta RD` : `${orders.length} pedidos`,
+        metaColor: colors.primary,
+        icon: 'car-outline',
+        iconBg: colors.primarySoft,
+        iconColor: colors.primary,
+        route: 'Orders',
+      },
+      {
+        id: 'wishlist',
+        title: 'Favoritos',
+        meta: `${wishlistIds.length} guardados`,
+        metaColor: colors.textMuted,
+        icon: 'heart',
+        iconBg: colors.dangerSoft,
+        iconColor: colors.danger,
+        route: 'Wishlist',
+      },
+      {
+        id: 'coupons',
+        title: 'Cupones',
+        meta: 'Disponibles',
+        metaColor: colors.textMuted,
+        icon: 'ticket-outline',
+        iconBg: colors.warningSoft,
+        iconColor: colors.warning,
+        route: 'Coupons',
+      },
+      {
+        id: 'stores',
+        title: 'Tiendas',
+        meta: `${followedStores.length} seguidas`,
+        metaColor: colors.textMuted,
+        icon: 'storefront-outline',
+        iconBg: colors.successSoft,
+        iconColor: colors.success,
+        route: 'FollowedStores',
+      },
+      {
+        id: 'recent',
+        title: 'Historial',
+        meta: `${recentlyViewed.length} vistos`,
+        metaColor: colors.textMuted,
+        icon: 'time-outline',
+        iconBg: colors.surfaceDim,
+        iconColor: colors.textSecondary,
+        route: 'RecentlyViewed',
+      },
+      {
+        id: 'returns',
+        title: 'Devoluciones',
+        meta: 'Garantía 30d',
+        metaColor: colors.textMuted,
+        icon: 'return-down-back-outline',
+        iconBg: colors.surfaceDim,
+        iconColor: colors.textSecondary,
+        route: 'ReturnRequestScreen',
+      },
+    ],
+    [activeCount, orders.length, wishlistIds.length, followedStores.length, recentlyViewed.length, colors]
+  );
+
+  const sizeSummary = useMemo(() => {
+    const s = userProfile?.sizes;
+    if (!s) return 'Calzado y ropa';
+    const parts = [
+      s.shirts?.value ? `Ropa ${s.shirts.value}` : null,
+      s.shoes?.value ? `Calzado ${s.shoes.value}` : null,
+    ].filter(Boolean);
+    return parts.join(' · ') || 'Calzado y ropa';
+  }, [userProfile]);
+
+  const tools = useMemo(
+    () => [
+      {
+        id: 'config',
+        title: 'Configuración',
+        sub: 'Direcciones, métodos de pago y sesión',
+        subColor: colors.textMuted,
+        icon: 'settings-outline',
+        iconBg: colors.primarySoft,
+        iconColor: colors.primary,
+        route: 'Config',
+      },
+      {
+        id: 'sizes',
+        title: 'Mis tallas (RD)',
+        sub: sizeSummary,
+        subColor: colors.textMuted,
+        icon: 'shirt-outline',
+        iconBg: colors.surfaceDim,
+        iconColor: colors.textSecondary,
+        route: 'MySizes',
+      },
+      {
+        id: 'reviews',
+        title: 'Mis reseñas',
+        sub: 'Opiniones y calificaciones',
+        subColor: colors.primary,
+        icon: 'chatbox-ellipses-outline',
+        iconBg: colors.surfaceDim,
+        iconColor: colors.textSecondary,
+        route: 'MyReviews',
+      },
+    ],
+    [sizeSummary, colors]
+  );
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      {/* Header limpio sin logo */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={19} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Hola {displayName.split(' ')[0]}, {greeting}</Text>
+        <View style={styles.headerLeft}>
+          <Text style={styles.headerTitle}>Mi perfil</Text>
+          <Text style={styles.headerSub}>Accesos rápidos y actividad</Text>
+        </View>
+
         <View style={styles.headerActions}>
           <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() => navigation.navigate('Config')}
+            style={styles.helpPill}
+            onPress={() => navigation.navigate('Support')}
+            activeOpacity={0.8}
+            accessibilityLabel="Centro de ayuda"
           >
-            <Ionicons name="settings-outline" size={19} color={colors.text} />
+            <Ionicons name="help-circle-outline" size={16} color={colors.primaryDark} />
+            <Text style={styles.helpPillText}>Ayuda</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.notifBtn}
+            onPress={() => navigation.navigate('Notifications')}
+            activeOpacity={0.8}
+            accessibilityLabel="Notificaciones"
+          >
+            <Ionicons name="notifications-outline" size={20} color={colors.text} />
+            {hasUnreadNotifications && <View style={styles.notifDot} />}
           </TouchableOpacity>
         </View>
       </View>
+
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + 120 },
-        ]}
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, 16) + 92 },
+        ]}
       >
-        {/* ── PREMIUM PROFILE HEADER ── */}
+        {/* Identidad + Schopy Club */}
         <View style={styles.profileCard}>
-          <View style={styles.profileRow}>
-            <View style={styles.avatarWrap}>
-              {avatarUri ? (
-                <Image
-                  source={{ uri: avatarUri }}
-                  style={styles.avatar}
-                  accessible={true}
-                  accessibilityRole="image"
-                  accessibilityLabel={`Avatar de ${displayName}`}
-                  alt={`Avatar de ${displayName}`}
-                />
-              ) : (
-                <View style={[styles.avatar, { backgroundColor: colors.surfaceDim || '#eee' }]} />
-              )}
-              <View style={styles.avatarGlow} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.name} numberOfLines={1}>
-                {displayName}
-              </Text>
-              <View style={styles.emailRow}>
-                <Text style={styles.email} numberOfLines={1}>
-                  {isEmailVisible ? displayEmail : maskEmail(displayEmail)}
+          <View style={styles.identityRow}>
+            {avatarUri ? (
+              <Image
+                source={{ uri: avatarUri }}
+                style={styles.avatarImg}
+                alt={`Foto de perfil de ${displayName}`}
+                accessibilityLabel={`Foto de perfil de ${displayName}`}
+              />
+            ) : (
+              <View style={styles.avatarFallback}>
+                <Text style={styles.avatarInitials}>{getInitials(displayName)}</Text>
+              </View>
+            )}
+
+            <View style={styles.identityInfo}>
+              <View style={styles.nameRow}>
+                <Text style={styles.displayName} numberOfLines={1}>
+                  {displayName}
                 </Text>
-                <TouchableOpacity onPress={() => setIsEmailVisible(!isEmailVisible)} hitSlop={8} style={styles.eyeBtn}>
-                  <Ionicons name={isEmailVisible ? "eye-off-outline" : "eye-outline"} size={16} color={colors.textMuted} />
+                <TouchableOpacity
+                  onPress={openEditModal}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Editar nombre"
+                >
+                  <Ionicons name="create-outline" size={16} color={colors.primary} />
                 </TouchableOpacity>
               </View>
+              <Text style={styles.subIdentity} numberOfLines={1}>
+                {subIdentity}
+              </Text>
             </View>
+
             <TouchableOpacity
-              hitSlop={8}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setEditOpen(true);
-              }}
-              style={styles.editBtn}
+              style={styles.gearBtn}
+              onPress={() => navigation.navigate('Config')}
+              activeOpacity={0.8}
+              accessibilityLabel="Abrir configuración"
             >
-              <Ionicons name="create-outline" size={18} color={colors.primary} />
+              <Ionicons name="settings-outline" size={19} color={colors.text} />
             </TouchableOpacity>
           </View>
-        </View>
 
-        {/* ── GAMIFICACIÓN (TIER DOMINICANO) ── */}
-        <View style={styles.tierContainer}>
-          <View style={styles.tierHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="trophy" size={20} color="#FFD700" />
-              <Text style={styles.tierTitle}>{tierTitle}</Text>
+          {/* Schopy Club Pass */}
+          <View style={styles.clubBox}>
+            <View style={styles.clubTopRow}>
+              <View style={styles.clubLeftGroup}>
+                <View style={styles.clubBadgeCircle}>
+                  <Ionicons name="ribbon" size={17} color={colors.gold} />
+                </View>
+                <View>
+                  <Text style={styles.clubTitle}>{`Schopy Club · ${tierName}`}</Text>
+                  <Text style={styles.clubSub}>Miembro Schopy Club</Text>
+                </View>
+              </View>
+
+              <View style={styles.pointsRight}>
+                <Text style={styles.pointsText}>
+                  {`${points.toLocaleString('en-US')} pts`}
+                </Text>
+                <Text style={styles.saldoText}>
+                  {`≈ RD$ ${saldoRd.toLocaleString('en-US')} saldo`}
+                </Text>
+              </View>
             </View>
-            <Text style={styles.tierPoints}>{points} pts</Text>
-          </View>
-          <View style={styles.tierProgressBg}>
-            <View style={[styles.tierProgressFill, { width: `${tierProgress}%` }]} />
-          </View>
-          <Text style={styles.tierHint}>{tierHint}</Text>
-        </View>
 
-        {/* ── ESTADÍSTICAS DE AHORRO ── */}
-        <View style={styles.savingsWidget}>
-          <View style={styles.savingsIconWrap}>
-            <Ionicons name="trending-down-outline" size={20} color={colors.success} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.savingsTitle}>¡Has ahorrado $45.00 este mes!</Text>
-            <Text style={styles.savingsSub}>Usando cupones y ofertas especiales</Text>
-          </View>
-        </View>
+            <View style={styles.progressWrap}>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+              </View>
 
+              <View style={styles.milestonesRow}>
+                {TIERS.map((t, idx) => {
+                  const isCurrent = t.key === tierName;
+                  return (
+                    <Text
+                      key={t.key}
+                      style={[
+                        styles.milestoneLabel,
+                        idx === 0 && styles.milestoneLeft,
+                        idx === TIERS.length - 1 && styles.milestoneRight,
+                        isCurrent && styles.milestoneActive,
+                      ]}
+                    >
+                      {t.key}
+                    </Text>
+                  );
+                })}
+              </View>
 
-
-        {/* ── MIS TALLAS ── */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionLabelNoMargin}>Mis Tallas</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('MySizes')}>
-            <Text style={styles.editLink}>Configurar</Text>
-          </TouchableOpacity>
-        </View>
-        <TouchableOpacity
-          style={styles.sizesPreview}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('MySizes')}
-        >
-          <View style={styles.sizePreviewItem}>
-            <Ionicons name="shirt-outline" size={16} color={colors.primary} />
-            <Text style={styles.sizePreviewVal}>{userProfile?.sizes?.shirts?.value || 'M'}</Text>
-          </View>
-          <View style={styles.sizePreviewDivider} />
-          <View style={styles.sizePreviewItem}>
-            <Ionicons name="browsers-outline" size={16} color={colors.primary} />
-            <Text style={styles.sizePreviewVal}>{userProfile?.sizes?.pants?.value || '32'}</Text>
-          </View>
-          <View style={styles.sizePreviewDivider} />
-          <View style={styles.sizePreviewItem}>
-            <Ionicons name="footsteps-outline" size={16} color={colors.primary} />
-            <Text style={styles.sizePreviewVal}>
-              {userProfile?.sizes?.shoes?.value || '10'} {userProfile?.sizes?.shoes?.system || 'US'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} style={{ marginLeft: 'auto' }} />
-        </TouchableOpacity>
-
-        {/* ── LIBRETA DE DIRECCIONES ── */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => navigation.navigate('Addresses')}
-          style={styles.addressBookBtn}
-        >
-          <View style={styles.addressBookIconWrap}>
-            <Ionicons name="map" size={22} color="#fff" />
-          </View>
-          <View style={styles.addressBookTextCont}>
-            <Text style={styles.addressBookTitle}>Libreta de Direcciones</Text>
-            <Text style={styles.addressBookSub}>Gestiona tus lugares de entrega</Text>
-          </View>
-          {addressesCount > 0 && (
-            <View style={styles.addressBookBadge}>
-              <Text style={styles.addressBookBadgeText}>{addressesCount}</Text>
+              <Text style={styles.nextTierHint}>
+                {nextTier
+                  ? `Faltan ${remainingPts.toLocaleString('en-US')} pts para ${nextTier.key}${nextTier.key === 'Platino' ? ' (envío gratis sin mínimo)' : ''}`
+                  : 'Nivel máximo alcanzado · Envío gratis sin mínimo'}
+              </Text>
             </View>
-          )}
-          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} style={{ marginLeft: 8 }} />
-        </TouchableOpacity>
 
-        <Text style={styles.sectionLabel}>Mis pedidos</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.statusRow}
-        >
-          {ORDER_STATUSES.map(s => {
-            return (
-              <StatusChip
-                key={s.id}
-                icon={s.icon}
-                label={s.label}
-                onPress={() => navigation.navigate('Orders', { status: s.id })}
-              />
-            );
-          })}
-        </ScrollView>
+            {/* 3-Column Club Stats */}
+            <View style={styles.statsRow}>
+              <View style={styles.statCard}>
+                <Text style={styles.statLabel}>Ahorrado</Text>
+                <Text style={styles.statValue} numberOfLines={1}>
+                  {`RD$ ${totalSaved.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+                </Text>
+              </View>
+              <View style={styles.statCard}>
+                <Text style={styles.statLabel}>Envíos gratis</Text>
+                <Text style={[styles.statValue, { color: colors.success }]} numberOfLines={1}>
+                  {`${freeShippingCount} pedidos`}
+                </Text>
+              </View>
+              <View style={styles.statCard}>
+                <Text style={styles.statLabel}>Acumulas</Text>
+                <Text style={[styles.statValue, { color: colors.primary }]} numberOfLines={1}>
+                  {currentTier.multiplier}
+                </Text>
+              </View>
+            </View>
 
-        <Text style={styles.sectionLabel}>Billetera de Beneficios</Text>
-        <WalletCards
-          couponsCount={3}
-          points={1250}
-          onCoupons={() => navigation.navigate('Coupons')}
-          onPoints={() => { }}
-        />
+            {/* Action Pills */}
+            <View style={styles.clubActionsRow}>
+              <TouchableOpacity
+                style={styles.redeemBtn}
+                onPress={() => navigation.navigate('PointsRedeem')}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="gift-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.redeemBtnText}>Canjear pts</Text>
+              </TouchableOpacity>
 
-        <Text style={styles.sectionLabel}>Mi actividad</Text>
-        <ActivityCards
-          favoritesCount={favoritesCount}
-          reviewsCount={reviewsCount}
-          followedStoresCount={followedStoresCount}
-          onFavorites={() => navigation.navigate('Wishlist')}
-          onReviews={() => navigation.navigate('MyReviews')}
-          onFollowedStores={() => navigation.navigate('FollowedStores')}
-        />
+              <TouchableOpacity
+                style={styles.benefitsBtn}
+                onPress={() => setBenefitsOpen((prev) => !prev)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="flash-outline" size={15} color={colors.primary} />
+                <Text style={styles.benefitsBtnText}>{`Beneficios ${tierName}`}</Text>
+              </TouchableOpacity>
+            </View>
 
+            {benefitsOpen && (
+              <View style={styles.benefitsDrawer}>
+                <View style={styles.benefitRow}>
+                  <Ionicons name="checkmark-circle" size={15} color={colors.success} />
+                  <Text style={styles.benefitLine}>
+                    Envío gratis Caribe Express desde RD$ 990
+                  </Text>
+                </View>
+                <View style={styles.benefitRow}>
+                  <Ionicons name="checkmark-circle" size={15} color={colors.success} />
+                  <Text style={styles.benefitLine}>
+                    Acceso 2h antes a Ofertas Relámpago
+                  </Text>
+                </View>
+                <View style={styles.benefitRow}>
+                  <Ionicons name="checkmark-circle" size={15} color={colors.success} />
+                  <Text style={styles.benefitLine}>
+                    Soporte prioritario y devolución sin costo
+                  </Text>
+                </View>
+              </View>
+            )}
+          </View>
+        </View>
 
+        {/* Accesos Rápidos (2 columnas horizontales) */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Accesos rápidos</Text>
+          <Text style={styles.sectionMeta}>Tu actividad</Text>
+        </View>
 
-        <Text style={styles.sectionLabel}>Soporte rápido</Text>
-        <QuickSupport
-          onTrack={() => navigation.navigate('Orders', { status: 'shipping' })}
-          onIssue={() => navigation.navigate('Support')}
-          onChat={() => navigation.navigate('Support')}
-        />
+        <View style={styles.quickGrid}>
+          {quickActions.map((qa) => (
+            <TouchableOpacity
+              key={qa.id}
+              style={styles.quickCard}
+              onPress={() => navigation.navigate(qa.route)}
+              activeOpacity={0.85}
+            >
+              <View style={[styles.quickIconCircle, { backgroundColor: qa.iconBg }]}>
+                <Ionicons name={qa.icon} size={19} color={qa.iconColor} />
+              </View>
+              <View style={styles.quickTextCol}>
+                <Text style={styles.quickTitle} numberOfLines={1}>
+                  {qa.title}
+                </Text>
+                <Text style={[styles.quickMeta, { color: qa.metaColor }]} numberOfLines={1}>
+                  {qa.meta}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Herramientas y Configuración */}
+        <View style={styles.toolsCard}>
+          {tools.map((tool, index) => (
+            <TouchableOpacity
+              key={tool.id}
+              style={[styles.toolRow, index > 0 && styles.toolRowDivider]}
+              onPress={() => navigation.navigate(tool.route)}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.toolIconCircle, { backgroundColor: tool.iconBg }]}>
+                <Ionicons name={tool.icon} size={18} color={tool.iconColor} />
+              </View>
+              <View style={styles.toolTextCol}>
+                <Text style={styles.toolTitle}>{tool.title}</Text>
+                <Text style={[styles.toolSub, { color: tool.subColor }]} numberOfLines={1}>
+                  {tool.sub}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
+            </TouchableOpacity>
+          ))}
+        </View>
       </ScrollView>
+
+      {/* Modal edición de nombre */}
       <Modal
-        visible={editOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => (saving ? null : setEditOpen(false))}
+        visible={editOpen}
+        onRequestClose={() => setEditOpen(false)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalBackdrop}
-        >
-          <TouchableOpacity
-            activeOpacity={1}
-            style={styles.modalBackdropTouch}
-            onPress={() => (saving ? null : setEditOpen(false))}
-          />
+        <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Editar nombre</Text>
-            <Text style={styles.modalHint}>
-              Cómo quieres que aparezca tu nombre en la cuenta.
-            </Text>
-            <View style={styles.modalField}>
-              <Ionicons
-                name="person-outline"
-                size={17}
-                color={colors.textMuted}
-              />
-              <TextInput
-                value={editName}
-                onChangeText={(v) => {
-                  setEditName(v);
-                  if (editError) setEditError('');
-                }}
-                placeholder="Tu nombre"
-                placeholderTextColor={colors.textMuted}
-                style={styles.modalInput}
-                autoCapitalize="words"
-                autoCorrect={false}
-                maxLength={MAX_TEXT_FIELD}
-                editable={!saving}
-              />
-            </View>
-            {editError ? (
-              <Text style={styles.modalError}>{editError}</Text>
-            ) : null}
-            <View style={styles.modalActions}>
+            <Text style={styles.modalTitle}>Editar nombre visible</Text>
+            <TextInput
+              value={draftName}
+              onChangeText={setDraftName}
+              placeholder="Tu nombre"
+              placeholderTextColor={colors.textMuted}
+              style={styles.modalInput}
+              maxLength={60}
+              autoFocus
+            />
+            <View style={styles.modalBtns}>
               <TouchableOpacity
-                style={[styles.modalBtn, styles.modalBtnGhost]}
-                activeOpacity={0.85}
+                style={styles.modalCancelBtn}
                 onPress={() => setEditOpen(false)}
-                disabled={saving}
+                disabled={savingName}
               >
-                <Text style={styles.modalBtnGhostLabel}>Cancelar</Text>
+                <Text style={styles.modalCancelText}>Cancelar</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[
-                  styles.modalBtn,
-                  styles.modalBtnPrimary,
-                  saving && styles.modalBtnDisabled,
-                ]}
-                activeOpacity={0.85}
+                style={styles.modalSaveBtn}
                 onPress={handleSaveName}
-                disabled={saving}
+                disabled={savingName}
               >
-                {saving ? (
-                  <ActivityIndicator color="#fff" />
+                {savingName ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.modalBtnPrimaryLabel}>Guardar</Text>
+                  <Text style={styles.modalSaveText}>Guardar</Text>
                 )}
               </TouchableOpacity>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
     </SafeAreaView>
   );
 };
 
-const getStyles = colors => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: spacing.sm,
-  },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowSoft,
-    shadowOpacity: 1,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  headerActions: { flexDirection: 'row', gap: spacing.sm },
-  title: { color: colors.text, fontWeight: '600', fontSize: 18, letterSpacing: -0.2 },
-  content: { padding: 20 },
-  profileCard: {
-    borderRadius: radius.card,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    backgroundColor: colors.primaryTint,
-  },
-  profileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  avatarWrap: {
-    position: 'relative',
-  },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 2.5,
-    borderColor: colors.primary,
-  },
-  avatarGlow: {
-    position: 'absolute',
-    top: -4,
-    left: -4,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primaryGlow,
-    zIndex: -1,
-  },
-  name: { color: colors.text, fontWeight: '700', fontSize: 17, letterSpacing: -0.2 },
-  emailRow: { flexDirection: 'row', alignItems: 'center', marginTop: 3 },
-  email: { color: colors.textMuted, fontSize: 13, fontWeight: '500' },
-  eyeBtn: { paddingHorizontal: 6 },
-  sectionLabel: {
-    color: colors.text,
-    fontWeight: '600',
-    fontSize: 15,
-    marginTop: spacing.lg,
-    marginBottom: spacing.md,
-    letterSpacing: -0.1,
-  },
-  statusRow: { paddingVertical: 4, paddingRight: spacing.sm },
-  statusChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginRight: spacing.sm,
-    gap: 6,
-  },
-  statusIconWrap: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusLabel: { color: colors.text, fontWeight: '600', fontSize: 13 },
-  sectionHint: {
-    color: colors.textMuted,
-    fontSize: 12,
-    marginTop: -spacing.sm,
-    marginBottom: spacing.md,
-    fontWeight: '500',
-  },
-  reviewsRow: { marginTop: spacing.lg },
-  reviewsBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: spacing.lg,
-    gap: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowSoft,
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
-  },
-  reviewsIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reviewsTitle: { color: colors.text, fontWeight: '600', fontSize: 14, letterSpacing: -0.1 },
-  reviewsSub: { color: colors.textMuted, fontSize: 12, marginTop: 3, fontWeight: '500' },
-  editBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.primaryEdge,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
-  },
-  modalBackdropTouch: { ...StyleSheet.absoluteFillObject },
-  modalCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.15,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 16 },
-    elevation: 12,
-  },
-  modalTitle: { color: colors.text, fontWeight: '700', fontSize: 18, letterSpacing: -0.2 },
-  modalHint: { color: colors.textMuted, fontSize: 13, fontWeight: '500' },
-  modalField: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceDim,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  modalInput: {
-    flex: 1,
-    color: colors.text,
-    fontSize: 14,
-    paddingVertical: 12,
-  },
-  modalError: { color: colors.dangerStrong, fontSize: 12, fontWeight: '600' },
-  modalActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  modalBtn: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalBtnGhost: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  modalBtnGhostLabel: { color: colors.text, fontWeight: '600', fontSize: 14 },
-  modalBtnPrimary: {
-    backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  modalBtnPrimaryLabel: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  modalBtnDisabled: { opacity: 0.6 },
+const getStyles = (colors) =>
+  StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 10,
+      paddingBottom: 12,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+      gap: 12,
+    },
+    headerLeft: {
+      flex: 1,
+    },
+    headerTitle: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: '700',
+      letterSpacing: -0.3,
+    },
+    headerSub: {
+      color: colors.textMuted,
+      fontSize: 12.5,
+      marginTop: 2,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    helpPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      minHeight: 38,
+    },
+    helpPillText: {
+      color: colors.primaryDark,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+    notifBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
+    },
+    notifDot: {
+      position: 'absolute',
+      top: 10,
+      right: 11,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.primary,
+    },
+    scrollContent: {
+      paddingHorizontal: 20,
+      paddingTop: 14,
+      gap: 14,
+    },
+    profileCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 16,
+      gap: 14,
+      shadowColor: colors.shadowSoft,
+      shadowOpacity: 1,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 2,
+    },
+    identityRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    avatarImg: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: colors.surfaceDim,
+    },
+    avatarFallback: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarInitials: {
+      color: colors.primaryDark,
+      fontSize: 18,
+      fontWeight: '800',
+    },
+    identityInfo: {
+      flex: 1,
+      gap: 3,
+    },
+    nameRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    displayName: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '700',
+      flexShrink: 1,
+    },
+    subIdentity: {
+      color: colors.textMuted,
+      fontSize: 12,
+    },
+    gearBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
 
-  tierContainer: {
-    backgroundColor: '#1E1E1E',
-    borderRadius: radius.card,
-    padding: spacing.lg,
-    marginTop: spacing.lg,
-  },
-  tierHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  tierTitle: { color: '#FFD700', fontWeight: '800', fontSize: 16, letterSpacing: -0.2 },
-  tierPoints: { color: '#fff', fontWeight: '600', fontSize: 14 },
-  tierProgressBg: {
-    height: 6,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginVertical: spacing.xs,
-  },
-  tierProgressFill: {
-    height: '100%',
-    backgroundColor: '#FFD700',
-    borderRadius: 3,
-  },
-  tierHint: { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 4, fontWeight: '500' },
+    clubBox: {
+      backgroundColor: colors.primaryTint,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      borderRadius: radius.md,
+      padding: 14,
+      gap: 10,
+    },
+    clubTopRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    clubLeftGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      flex: 1,
+    },
+    clubBadgeCircle: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: colors.warningSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    clubTitle: {
+      color: colors.text,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
+    clubSub: {
+      color: colors.textMuted,
+      fontSize: 11,
+      marginTop: 1,
+    },
+    pointsRight: {
+      alignItems: 'flex-end',
+    },
+    pointsText: {
+      color: colors.primary,
+      fontSize: 15,
+      fontWeight: '800',
+    },
+    saldoText: {
+      color: colors.success,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    progressWrap: {
+      gap: 6,
+      paddingTop: 2,
+    },
+    progressTrack: {
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.primarySoft,
+      overflow: 'hidden',
+    },
+    progressFill: {
+      height: '100%',
+      borderRadius: 4,
+      backgroundColor: colors.primary,
+    },
+    milestonesRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    milestoneLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: '600',
+      textAlign: 'center',
+    },
+    milestoneLeft: {
+      textAlign: 'left',
+    },
+    milestoneRight: {
+      textAlign: 'right',
+    },
+    milestoneActive: {
+      color: colors.primary,
+      fontWeight: '700',
+    },
+    nextTierHint: {
+      color: colors.textSecondary,
+      fontSize: 11.5,
+    },
+    statsRow: {
+      flexDirection: 'row',
+      gap: 6,
+      borderTopWidth: 1,
+      borderTopColor: colors.primaryEdge,
+      paddingTop: 10,
+    },
+    statCard: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+      gap: 2,
+    },
+    statLabel: {
+      color: colors.textMuted,
+      fontSize: 10.5,
+    },
+    statValue: {
+      color: colors.text,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+    clubActionsRow: {
+      flexDirection: 'row',
+      gap: 8,
+      paddingTop: 2,
+    },
+    redeemBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      gap: 5,
+      backgroundColor: colors.primary,
+      borderRadius: radius.pill,
+      minHeight: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    redeemBtnText: {
+      color: '#FFFFFF',
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+    benefitsBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      gap: 5,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      borderRadius: radius.pill,
+      minHeight: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    benefitsBtnText: {
+      color: colors.primary,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+    benefitsDrawer: {
+      borderTopWidth: 1,
+      borderTopColor: colors.primaryEdge,
+      paddingTop: 8,
+      gap: 6,
+    },
+    benefitRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    benefitLine: {
+      flex: 1,
+      color: colors.textSecondary,
+      fontSize: 12,
+      lineHeight: 16,
+    },
 
-  savingsWidget: {
-    flexDirection: 'row',
-    backgroundColor: colors.successSoft,
-    padding: spacing.md,
-    borderRadius: radius.card,
-    marginTop: spacing.md,
-    alignItems: 'center',
-    gap: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.successEdge,
-  },
-  savingsIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.shadowSoft,
-    shadowOpacity: 1,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  savingsTitle: { color: colors.successStrong, fontWeight: '700', fontSize: 14, letterSpacing: -0.2 },
-  savingsSub: { color: colors.successStrong, fontSize: 12, opacity: 0.8, marginTop: 2, fontWeight: '500' },
+    sectionHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 2,
+    },
+    sectionTitle: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    sectionMeta: {
+      color: colors.textMuted,
+      fontSize: 12,
+    },
+    quickGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      rowGap: 10,
+    },
+    quickCard: {
+      width: '48.5%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      paddingHorizontal: 10,
+      paddingVertical: 14,
+      shadowColor: colors.shadowSoft,
+      shadowOpacity: 1,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 1,
+    },
+    quickIconCircle: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    quickTextCol: {
+      flex: 1,
+      gap: 2,
+    },
+    quickTitle: {
+      color: colors.text,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
+    quickMeta: {
+      fontSize: 11.5,
+      fontWeight: '600',
+    },
 
+    toolsCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      overflow: 'hidden',
+    },
+    toolRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+    },
+    toolRowDivider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    toolIconCircle: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    toolTextCol: {
+      flex: 1,
+      gap: 2,
+    },
+    toolTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    toolSub: {
+      fontSize: 12,
+      fontWeight: '500',
+    },
 
-
-  sizesScroll: { gap: spacing.sm, paddingVertical: 4 },
-  sizeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 8,
-  },
-  sizeLabel: { color: colors.textMuted, fontSize: 13, fontWeight: '500' },
-  sizeValue: { color: colors.primary, fontSize: 14, fontWeight: '700' },
-
-  brandsScroll: { gap: spacing.md, paddingVertical: 4 },
-  brandAvatarWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 2,
-    borderColor: colors.primarySoft,
-    padding: 2,
-  },
-  brandAvatar: { width: '100%', height: '100%', borderRadius: 30, backgroundColor: colors.surfaceDim },
-
-  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg, marginBottom: spacing.sm },
-  sectionLabelNoMargin: { color: colors.text, fontWeight: '600', fontSize: 15, letterSpacing: -0.1 },
-  editLink: { color: colors.primary, fontSize: 13, fontWeight: '700' },
-
-  sizesPreview: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    padding: 16,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 12,
-  },
-  sizePreviewItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sizePreviewVal: { fontSize: 14, fontWeight: '700', color: colors.text },
-  sizePreviewDivider: { width: 1, height: 16, backgroundColor: colors.border },
-
-  addressBookBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    borderRadius: radius.card,
-    marginTop: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.shadowSoft,
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
-  addressBookIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  addressBookTextCont: { flex: 1 },
-  addressBookTitle: { color: colors.text, fontWeight: '700', fontSize: 15, letterSpacing: -0.1 },
-  addressBookSub: { color: colors.textMuted, fontSize: 12, marginTop: 2, fontWeight: '500' },
-  addressBookBadge: {
-    backgroundColor: colors.primarySoft,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-    minWidth: 26,
-    alignItems: 'center',
-  },
-  addressBookBadgeText: { color: colors.primary, fontWeight: '800', fontSize: 12 },
-});
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      padding: 20,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      padding: 20,
+      gap: 14,
+    },
+    modalTitle: {
+      color: colors.text,
+      fontSize: 17,
+      fontWeight: '700',
+    },
+    modalInput: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      backgroundColor: colors.surfaceDim,
+      paddingHorizontal: 14,
+      minHeight: 44,
+      color: colors.text,
+      fontSize: 14.5,
+    },
+    modalBtns: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: 10,
+    },
+    modalCancelBtn: {
+      paddingHorizontal: 16,
+      minHeight: 40,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalCancelText: {
+      color: colors.text,
+      fontSize: 13.5,
+      fontWeight: '600',
+    },
+    modalSaveBtn: {
+      paddingHorizontal: 20,
+      minHeight: 40,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalSaveText: {
+      color: '#FFFFFF',
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
+  });
 
 export default AccountScreen;

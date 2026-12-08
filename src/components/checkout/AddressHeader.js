@@ -1,118 +1,189 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from "../../theme/ThemeProvider";
-import { spacing, radius } from '../../theme/spacing';
+import { useTheme } from '../../theme/ThemeProvider';
+import { radius } from '../../theme/spacing';
 
 const AddressHeader = ({ address, userName, onPress }) => {
-  const {
-    colors: colors
-  } = useTheme();
+  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
-  const styles = getStyles(colors);
+  const streetLine = address
+    ? [
+        address.street || address.address,
+        address.sector || address.neighborhood,
+        address.city || 'Santo Domingo',
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
 
-  if (!address) return null;
+  const recipientLine = address
+    ? [address.recipient || address.fullName || userName, address.phone]
+        .filter(Boolean)
+        .join(' · ') || 'Destinatario y teléfono de entrega'
+    : '';
 
   return (
-    <TouchableOpacity
-      style={styles.card}
-      activeOpacity={0.85}
-      onPress={onPress}
-    >
-      <View style={styles.pinWrap}>
-        <Ionicons name="location" size={18} color={colors.primary} />
-      </View>
-      <View style={styles.textsCol}>
-        <View style={styles.nameRow}>
-          <Ionicons name="person" size={13} color={colors.text} />
-          <Text style={styles.name} numberOfLines={1}>
-            {userName || 'Mi dirección'}
-          </Text>
-          {address.phone ? (
-            <Text style={styles.phone}>{address.phone}</Text>
-          ) : null}
+    <View style={styles.card}>
+      <View style={styles.headerRow}>
+        <View style={styles.titleGroup}>
+          <Ionicons name="location-outline" size={17} color={colors.primary} />
+          <Text style={styles.cardTitle}>Dirección de entrega</Text>
         </View>
-        <Text style={styles.street} numberOfLines={1}>
-          {address.line || address.street || address.line1 || 'Dirección no configurada'}
-        </Text>
-        <Text style={styles.city} numberOfLines={2}>
-          {[address.sector, address.city, address.state, address.zip]
-            .filter(Boolean)
-            .join(', ')}
-        </Text>
-        {address.reference ? (
-          <Text style={styles.reference} numberOfLines={2}>
-            Ref: {address.reference}
-          </Text>
-        ) : null}
+        <TouchableOpacity
+          onPress={onPress}
+          activeOpacity={0.7}
+          hitSlop={{ top: 8, bottom: 8, left: 10, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Cambiar dirección de entrega"
+        >
+          <Text style={styles.actionLink}>{address ? 'Cambiar' : 'Agregar'}</Text>
+        </TouchableOpacity>
       </View>
-      <Ionicons
-        name="chevron-forward"
-        size={18}
-        color={colors.textMuted}
-      />
-    </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.innerCard}
+        onPress={onPress}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Seleccionar dirección de entrega"
+      >
+        <View style={styles.iconCircle}>
+          <Ionicons
+            name={address ? 'home-outline' : 'add-outline'}
+            size={16}
+            color={colors.primary}
+          />
+        </View>
+
+        <View style={styles.infoCol}>
+          {address ? (
+            <>
+              <View style={styles.labelRow}>
+                <Text style={styles.addrLabel} numberOfLines={1}>
+                  {address.label || address.name || 'Casa'}
+                </Text>
+                {(address.isDefault || address.isPrimary || true) && (
+                  <View style={styles.primaryPill}>
+                    <Text style={styles.primaryPillText}>Principal</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.streetText} numberOfLines={2}>
+                {streetLine || 'Dirección de entrega en República Dominicana'}
+              </Text>
+              <Text style={styles.recipientText} numberOfLines={1}>
+                {recipientLine}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.emptyTitle}>Sin dirección seleccionada</Text>
+              <Text style={styles.emptySub}>
+                Toca aquí para elegir o añadir tu dirección de entrega en RD
+              </Text>
+            </>
+          )}
+        </View>
+
+        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+      </TouchableOpacity>
+    </View>
   );
 };
 
-const getStyles = colors => StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: spacing.md,
-    gap: spacing.sm,
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
-    marginBottom: spacing.md,
-  },
-  pinWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  textsCol: { flex: 1 },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 2,
-  },
-  name: {
-    color: colors.text,
-    fontWeight: '800',
-    fontSize: 13.5,
-  },
-  phone: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
-    marginLeft: 6,
-  },
-  street: {
-    color: colors.primary,
-    fontWeight: '700',
-    fontSize: 12.5,
-  },
-  city: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 1,
-  },
-  reference: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontStyle: 'italic',
-    marginTop: 2,
-  },
-});
+const getStyles = (colors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 16,
+      gap: 12,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    titleGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    cardTitle: {
+      color: colors.text,
+      fontSize: 14.5,
+      fontWeight: '700',
+    },
+    actionLink: {
+      color: colors.primary,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+    innerCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      backgroundColor: colors.surfaceDim,
+      borderRadius: radius.md,
+      padding: 12,
+    },
+    iconCircle: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    infoCol: {
+      flex: 1,
+      gap: 3,
+    },
+    labelRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    addrLabel: {
+      color: colors.text,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
+    primaryPill: {
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    primaryPillText: {
+      color: colors.primary,
+      fontSize: 10.5,
+      fontWeight: '700',
+    },
+    streetText: {
+      color: colors.textSecondary,
+      fontSize: 12.5,
+      lineHeight: 17,
+    },
+    recipientText: {
+      color: colors.textMuted,
+      fontSize: 11.5,
+    },
+    emptyTitle: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    emptySub: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 16,
+    },
+  });
 
 export default React.memo(AddressHeader);

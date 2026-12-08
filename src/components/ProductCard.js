@@ -1,7 +1,6 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from "../theme/ThemeProvider";
 import { radius, spacing } from '../theme/spacing';
 import { useStore } from '../store/useStore';
@@ -10,21 +9,37 @@ import QuickViewModal from './QuickViewModal';
 import { Shimmer } from './Skeleton';
 import OptimizedImage from './OptimizedImage';
 
-const ProductCard = React.memo(({ product, onPress, onQuickAdd }) => {
+const ProductCard = React.memo(({ product, onPress, onQuickAdd, edgeToEdge = true, isRightColumn = false }) => {
   const {
     colors: colors
   } = useTheme();
 
-  const styles = useMemo(() => getStyles(colors), [colors]);
+  const styles = useMemo(
+    () => getStyles(colors, edgeToEdge, isRightColumn),
+    [colors, edgeToEdge, isRightColumn]
+  );
 
+  const imgUri =
+    product.imageUrl ||
+    product.image ||
+    (Array.isArray(product.images) ? product.images[0] : '') ||
+    '';
+  const isInWishlist = useStore((s) => (s.wishlistIds || []).includes(product.id));
   const toggleWishlist = useStore((s) => s.toggleWishlist);
   const addToCart = useStore((s) => s.addToCart);
   const showToast = useToast();
   const [quickOpen, setQuickOpen] = useState(false);
-  const [imageLoading, setImageLoading] = useState(true);
+  const [imageLoading, setImageLoading] = useState(Boolean(imgUri));
 
-  const discount = product.originalPrice
-    ? Math.round(100 - (product.price * 100) / product.originalPrice)
+  useEffect(() => {
+    setImageLoading(Boolean(imgUri));
+  }, [imgUri]);
+
+  const priceNum = Number(product.price || 0);
+  const origNum = Number(product.originalPrice || 0);
+  const hasValidOriginal = origNum > priceNum && origNum > 0;
+  const discount = hasValidOriginal
+    ? Math.round(100 - (priceNum * 100) / origNum)
     : 0;
   const lowStock = product.stock != null && product.stock <= 5;
   const isFeatured = !!product.isTopStore;
@@ -47,20 +62,25 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd }) => {
         delayLongPress={350}
       >
         <View style={styles.imageWrap}>
-          {imageLoading && (
+          {imageLoading && Boolean(imgUri) && (
             <View style={StyleSheet.absoluteFill}>
               <Shimmer style={{ flex: 1 }} tone="silver" />
             </View>
           )}
-          {(product.imageUrl || product.image) ? (
+          {imgUri ? (
             <OptimizedImage
-              uri={product.imageUrl || product.image}
+              uri={imgUri}
               alt={product.name || 'Producto en catálogo'}
               width={400}
               style={[styles.image, imageLoading && { opacity: 0 }]}
-              onLoad={() => setImageLoading(false)}
+              onLoadEnd={() => setImageLoading(false)}
+              onError={() => setImageLoading(false)}
             />
-          ) : null}
+          ) : (
+            <View style={styles.imgFallback}>
+              <Ionicons name="image-outline" size={24} color={colors.textMuted} />
+            </View>
+          )}
           {discount > 0 && (
             <View style={styles.discountBadge}>
               <Text style={styles.discountText}>-{discount}%</Text>
@@ -69,15 +89,15 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd }) => {
           <TouchableOpacity
             style={styles.heart}
             onPress={() => {
+              const added = !isInWishlist;
               toggleWishlist(product.id);
-              const added = !product.inWishlist;
               showToast(added ? 'Añadido a tus favoritos' : 'Eliminado de favoritos', added ? 'heart' : 'info');
             }}
           >
             <Ionicons
-              name={product.inWishlist ? 'heart' : 'heart-outline'}
+              name={isInWishlist ? 'heart' : 'heart-outline'}
               size={15}
-              color={product.inWishlist ? colors.dangerStrong : colors.textSecondary}
+              color={isInWishlist ? colors.dangerStrong : colors.textSecondary}
             />
           </TouchableOpacity>
           {lowStock && (
@@ -87,7 +107,6 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd }) => {
           )}
           {isFeatured && !lowStock && (
             <View style={styles.featuredBadge}>
-              <Ionicons name="flame" size={11} color="#fff" />
               <Text style={styles.featuredText}>¡TIENDA DURA!</Text>
             </View>
           )}
@@ -95,39 +114,20 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd }) => {
 
         <View style={styles.contentBox}>
           <Text style={styles.name} numberOfLines={1}>{product.name}</Text>
-          
-          {isBestSeller && (
-            <View style={styles.bestSellerBadgeWrap}>
-              <LinearGradient
-                colors={['#FF6B6B', '#FF8E53']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.bestSellerBadge}
-              >
-                <Ionicons name="flame" size={9} color="#fff" style={{ marginRight: 2 }} />
-                <Text style={styles.bestSellerText}>MÁS VENDIDO</Text>
-              </LinearGradient>
-            </View>
-          )}
 
           <View style={styles.priceRow}>
             <Text style={styles.price}>
-              {`RD$ ${Number(product.price || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+              {`RD$ ${priceNum.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
             </Text>
-            {product.originalPrice && (
+            {hasValidOriginal ? (
               <Text style={styles.original}>
-                {`RD$ ${Number(product.originalPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+                {`RD$ ${origNum.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
               </Text>
-            )}
+            ) : null}
           </View>
           <View style={styles.statsRow}>
-            <Ionicons name="star" size={11} color={colors.warning} />
-            <Text style={styles.statsText}>
-              {product.rating != null && !isNaN(product.rating) ? Number(product.rating).toFixed(1) : '0.0'}
-            </Text>
-            <Text style={styles.statsDot}>•</Text>
             <Text style={styles.statsText} numberOfLines={1}>
-              {product.vendorName ? `${product.vendorName} · ${product.sold || 0} vend.` : `${product.sold || 0} vend.`}
+              {`${product.vendorName || 'Tienda verificada'} · Envío 24h`}
             </Text>
           </View>
         </View>
@@ -144,71 +144,66 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd }) => {
   );
 });
 
-const getStyles = colors => StyleSheet.create({
+const getStyles = (colors, edgeToEdge, isRightColumn) => StyleSheet.create({
   card: {
     flex: 1,
     backgroundColor: colors.surface,
-    borderRadius: radius.card,
+    borderRadius: edgeToEdge ? 0 : 24,
     overflow: 'hidden',
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-    borderWidth: 1,
+    borderRightWidth: edgeToEdge ? (isRightColumn ? 0 : 1) : 1,
+    borderBottomWidth: 1,
+    borderTopWidth: edgeToEdge ? 0 : 1,
+    borderLeftWidth: edgeToEdge ? 0 : 1,
     borderColor: colors.borderLight,
+    ...(edgeToEdge ? {} : {
+      shadowColor: colors.shadow,
+      shadowOpacity: 0.05,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 2,
+    }),
   },
   contentBox: {
-    padding: 12,
-    paddingTop: 10,
+    padding: 8,
+    paddingTop: 8,
   },
   imageWrap: {
     backgroundColor: colors.surfaceDim,
     borderRadius: 0,
     overflow: 'hidden',
-    aspectRatio: 0.85, // Taller images
+    aspectRatio: 17 / 20,
     position: 'relative',
   },
   image: { width: '100%', height: '100%', resizeMode: 'cover' },
+  imgFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   discountBadge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
+    top: 8,
+    left: 8,
     backgroundColor: colors.primary,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: radius.pill,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    borderRadius: 50,
   },
-  discountText: { color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 0.3 },
+  discountText: { color: '#fff', fontSize: 11, fontWeight: '700', letterSpacing: 0.2 },
   heart: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    top: 8,
+    right: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.surfaceGlass,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    borderColor: colors.borderLight,
   },
   stockBadge: {
     position: 'absolute',
-    bottom: 10,
-    left: 10,
-    right: 10,
-    backgroundColor: 'rgba(44,44,44,0.82)',
+    bottom: 8,
+    left: 8,
+    backgroundColor: 'rgba(38,38,41,0.85)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
@@ -221,56 +216,51 @@ const getStyles = colors => StyleSheet.create({
     left: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#7B5CFA', // Purple to make it stand out from the red/orange
+    backgroundColor: '#7B5CFA',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 10,
     gap: 3,
-    shadowColor: '#7B5CFA',
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
   },
   featuredText: {
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    color: '#090909',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   name: {
     color: colors.text,
     fontWeight: '600',
-    fontSize: 13,
-    letterSpacing: -0.1,
+    fontSize: 14,
+    lineHeight: 20,
   },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 4 },
   price: {
     color: colors.text,
-    fontWeight: '800',
+    fontWeight: '700',
     fontSize: 15,
-    letterSpacing: -0.3,
+    lineHeight: 20,
   },
   original: {
     color: colors.textStrike,
-    fontSize: 11,
+    fontSize: 12,
     textDecorationLine: 'line-through',
     fontWeight: '400',
   },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
     marginTop: 4,
   },
   statsText: {
     color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '400',
   },
   statsDot: {
-    color: colors.borderStrong,
-    fontSize: 10,
+    color: colors.textMuted,
+    fontSize: 12,
   },
   bestSellerBadgeWrap: {
     flexDirection: 'row',

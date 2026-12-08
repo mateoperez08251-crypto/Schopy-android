@@ -50,10 +50,8 @@ const RegisterScreen = ({ navigation }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [acceptedLegal, setAcceptedLegal] = useState(false);
-  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
@@ -64,7 +62,6 @@ const RegisterScreen = ({ navigation }) => {
   useEffect(() => {
     return () => {
       setPassword('');
-      setConfirm('');
     };
   }, []);
 
@@ -72,7 +69,7 @@ const RegisterScreen = ({ navigation }) => {
     if (googleSubmitting || submitting) return;
     if (!acceptedLegal) {
       setFormError(
-        'Debes confirmar mayoría de edad (18+) y aceptar los Términos, la Política de Privacidad y la Política de Reembolso.'
+        'Debes confirmar mayoría de edad (18+) y aceptar los Términos de uso y la Política de privacidad.'
       );
       return;
     }
@@ -93,7 +90,7 @@ const RegisterScreen = ({ navigation }) => {
         const loginResult = await loginWithGoogle({
           idToken,
           acceptedLegal: true,
-          marketingOptIn,
+          marketingOptIn: false,
           policyVersion: LEGAL_POLICY_VERSION,
         });
         if (!loginResult.ok) setFormError(loginResult.error || 'Error con Google.');
@@ -120,7 +117,7 @@ const RegisterScreen = ({ navigation }) => {
           idToken,
           accessToken,
           acceptedLegal: true,
-          marketingOptIn,
+          marketingOptIn: false,
           policyVersion: LEGAL_POLICY_VERSION,
         });
         if (!result.ok) setFormError(result.error || 'Error con Google.');
@@ -145,26 +142,21 @@ const RegisterScreen = ({ navigation }) => {
     setFormError('');
     if (!acceptedLegal) {
       setFormError(
-        'Debes confirmar mayoría de edad (18+) y aceptar los Términos, la Política de Privacidad y la Política de Reembolso.'
+        'Debes confirmar mayoría de edad (18+) y aceptar los Términos de uso y la Política de privacidad.'
       );
-      return;
-    }
-    if (password !== confirm) {
-      setFormError('Las contraseñas no coinciden.');
       return;
     }
     setSubmitting(true);
     try {
       const result = await register(email, password, name, {
         acceptedLegal: true,
-        marketingOptIn,
+        marketingOptIn: false,
         policyVersion: LEGAL_POLICY_VERSION,
       });
       if (!result.ok) {
         setFormError(result.error || 'No se pudo crear la cuenta.');
       } else {
         setPassword('');
-        setConfirm('');
       }
       // On success, AppNavigator swaps to protected stack automatically.
     } finally {
@@ -183,135 +175,106 @@ const RegisterScreen = ({ navigation }) => {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={() => navigation.goBack()}
-            hitSlop={8}
-          >
-            <Ionicons name="chevron-back" size={22} color={colors.text} />
-          </TouchableOpacity>
-
           <View style={styles.header}>
-            <View style={styles.logoWrap}>
-              <Image
-                source={require('../../assets/icon.png')}
-                style={styles.logo}
-                accessible={true}
-                accessibilityRole="image"
-                accessibilityLabel="Logotipo de Schopy"
-                alt="Logotipo de Schopy"
-              />
-            </View>
             <Text style={styles.brand}>Schopy</Text>
-            <Text style={styles.title}>Crea tu cuenta</Text>
-            <Text style={styles.subtitle}>
-              Regístrate para comprar y recibir en La Vega
-            </Text>
+            <View style={styles.headerTextGroup}>
+              <Text style={styles.title}>Crea tu cuenta gratis</Text>
+              <Text style={styles.subtitle}>
+                Compra rápido en tiendas verificadas de toda República Dominicana.
+              </Text>
+            </View>
           </View>
 
-          <View style={styles.form}>
-            <View style={styles.field}>
-              <Ionicons name="person-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                value={name}
-                onChangeText={(v) => {
-                  setName(v);
-                  if (formError) setFormError('');
-                }}
-                placeholder="Nombre completo (opcional)"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-                autoCapitalize="words"
-                autoCorrect={false}
-                textContentType="name"
-                autoComplete="name"
-                maxLength={MAX_TEXT_FIELD}
-                editable={!submitting}
-              />
-            </View>
+          <View style={styles.sheet}>
+            <View style={styles.form}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Nombre completo</Text>
+                <View style={styles.field}>
+                  <Ionicons name="person-outline" size={20} color={colors.textMuted} />
+                  <TextInput
+                    value={name}
+                    onChangeText={(v) => {
+                      setName(v);
+                      if (formError) setFormError('');
+                    }}
+                    placeholder="Tu nombre y apellido"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    textContentType="name"
+                    autoComplete="name"
+                    maxLength={MAX_TEXT_FIELD}
+                    editable={!submitting}
+                  />
+                </View>
+              </View>
 
-            <View style={styles.field}>
-              <Ionicons name="mail-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                value={email}
-                onChangeText={(v) => {
-                  setEmail(v);
-                  if (formError) setFormError('');
-                }}
-                placeholder="Correo Electrónico"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                autoComplete="email"
-                maxLength={MAX_EMAIL}
-                editable={!submitting}
-              />
-            </View>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Correo electrónico o teléfono</Text>
+                <View style={styles.field}>
+                  <Ionicons name="mail-outline" size={20} color={colors.textMuted} />
+                  <TextInput
+                    value={email}
+                    onChangeText={(v) => {
+                      setEmail(v);
+                      if (formError) setFormError('');
+                    }}
+                    placeholder="tu@correo.com"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    textContentType="emailAddress"
+                    autoComplete="email"
+                    maxLength={MAX_EMAIL}
+                    editable={!submitting}
+                  />
+                </View>
+              </View>
 
-            <View style={styles.field}>
-              <Ionicons
-                name="lock-closed-outline"
-                size={18}
-                color={colors.textMuted}
-              />
-              <TextInput
-                value={password}
-                onChangeText={(v) => {
-                  setPassword(v);
-                  if (formError) setFormError('');
-                }}
-                placeholder={`Contraseña (mín. ${MIN_PASSWORD}, mayús, minús y número)`}
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-                secureTextEntry={!showPwd}
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="newPassword"
-                autoComplete="password-new"
-                maxLength={MAX_PASSWORD}
-                editable={!submitting}
-              />
-              <TouchableOpacity
-                onPress={() => setShowPwd((v) => !v)}
-                hitSlop={8}
-              >
-                <Ionicons
-                  name={showPwd ? 'eye-off-outline' : 'eye-outline'}
-                  size={18}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-            </View>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Contraseña</Text>
+                <View style={styles.field}>
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={20}
+                    color={colors.textMuted}
+                  />
+                  <TextInput
+                    value={password}
+                    onChangeText={(v) => {
+                      setPassword(v);
+                      if (formError) setFormError('');
+                    }}
+                    placeholder={`Mínimo ${MIN_PASSWORD} caracteres`}
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                    secureTextEntry={!showPwd}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    textContentType="newPassword"
+                    autoComplete="password-new"
+                    maxLength={MAX_PASSWORD}
+                    editable={!submitting}
+                  />
+                  <TouchableOpacity
+                    style={styles.eyeBtn}
+                    onPress={() => setShowPwd((v) => !v)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  >
+                    <Ionicons
+                      name={showPwd ? 'eye-off-outline' : 'eye-outline'}
+                      size={20}
+                      color={colors.textMuted}
+                    />
+                  </TouchableOpacity>
+                </View>
+              </View>
 
-            <View style={styles.field}>
-              <Ionicons
-                name="lock-closed-outline"
-                size={18}
-                color={colors.textMuted}
-              />
-              <TextInput
-                value={confirm}
-                onChangeText={(v) => {
-                  setConfirm(v);
-                  if (formError) setFormError('');
-                }}
-                placeholder="Confirmar contraseña"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-                secureTextEntry={!showPwd}
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="newPassword"
-                autoComplete="password-new"
-                maxLength={MAX_PASSWORD}
-                editable={!submitting}
-              />
-            </View>
-
-            <View style={styles.legalSection}>
               <TouchableOpacity
                 style={styles.checkboxRow}
                 onPress={() => {
@@ -321,77 +284,54 @@ const RegisterScreen = ({ navigation }) => {
                 activeOpacity={0.8}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: acceptedLegal }}
-                accessibilityLabel="Confirmo mayoría de edad y acepto Términos, Política de Privacidad y Política de Reembolso"
+                accessibilityLabel="Acepto los Términos de uso y la Política de privacidad"
               >
                 <View style={[styles.checkboxBox, acceptedLegal && styles.checkboxBoxChecked]}>
-                  {acceptedLegal && <Ionicons name="checkmark" size={14} color="#fff" />}
+                  {acceptedLegal && <Ionicons name="checkmark" size={12} color="#fff" />}
                 </View>
                 <Text style={styles.checkboxText}>
-                  Confirmo que soy mayor de 18 años y acepto los{' '}
+                  Acepto los{' '}
                   <Text
                     style={styles.legalLink}
-                    onPress={() => navigation.navigate('Terms')}
+                    onPress={() => navigation.navigate('Terms', { initialTab: 'terms' })}
                   >
-                    Términos y Condiciones
-                  </Text>
-                  , la{' '}
-                  <Text
-                    style={styles.legalLink}
-                    onPress={() => navigation.navigate('PrivacyPolicy')}
-                  >
-                    Política de Privacidad
+                    Términos de uso
                   </Text>
                   {' '}y la{' '}
                   <Text
                     style={styles.legalLink}
-                    onPress={() => navigation.navigate('GuaranteePolicy')}
+                    onPress={() => navigation.navigate('PrivacyPolicy')}
                   >
-                    Política de Reembolso
+                    Política de privacidad
                   </Text>
                   .
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.checkboxRow}
-                onPress={() => setMarketingOptIn((v) => !v)}
-                activeOpacity={0.8}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: marketingOptIn }}
-                accessibilityLabel="Deseo recibir promociones y descuentos por correo electrónico de forma opcional"
-              >
-                <View style={[styles.checkboxBox, marketingOptIn && styles.checkboxBoxChecked]}>
-                  {marketingOptIn && <Ionicons name="checkmark" size={14} color="#fff" />}
+              {formError ? (
+                <View style={styles.formErrorBox}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={16}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.formErrorText}>{formError}</Text>
                 </View>
-                <Text style={styles.checkboxText}>
-                  Deseo recibir promociones por correo electrónico (opcional, puedes darte de baja en cualquier momento).
-                </Text>
+              ) : null}
+
+              <TouchableOpacity
+                style={[styles.primaryBtn, submitting && styles.primaryBtnDisabled]}
+                activeOpacity={0.85}
+                onPress={handleRegister}
+                disabled={submitting || googleSubmitting}
+              >
+                {submitting ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.primaryLabel}>Crear cuenta</Text>
+                )}
               </TouchableOpacity>
             </View>
-
-            {formError ? (
-              <View style={styles.formErrorBox}>
-                <Ionicons
-                  name="alert-circle-outline"
-                  size={16}
-                  color={colors.danger}
-                />
-                <Text style={styles.formErrorText}>{formError}</Text>
-              </View>
-            ) : null}
-
-            <TouchableOpacity
-              style={[styles.primaryBtn, submitting && styles.primaryBtnDisabled]}
-              activeOpacity={0.85}
-              onPress={handleRegister}
-              disabled={submitting || googleSubmitting}
-            >
-              {submitting ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.primaryLabel}>Crear cuenta</Text>
-              )}
-            </TouchableOpacity>
 
             <View style={styles.divider}>
               <View style={styles.dividerLine} />
@@ -399,38 +339,56 @@ const RegisterScreen = ({ navigation }) => {
               <View style={styles.dividerLine} />
             </View>
 
-            <TouchableOpacity
-              style={[
-                styles.googleBtn,
-                (googleSubmitting || submitting) && styles.googleBtnDisabled,
-              ]}
-              activeOpacity={0.85}
-              onPress={handleGooglePress}
-              disabled={googleSubmitting || submitting}
-            >
-              {googleSubmitting ? (
-                <ActivityIndicator color={colors.text} />
-              ) : (
-                <>
-                  <View style={styles.googleIconWrap}>
-                    <FontAwesome name="google" size={16} color="#4285F4" />
-                  </View>
-                  <Text style={styles.googleLabel}>Continuar con Google</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>
-              ¿Ya tienes cuenta?{' '}
-              <Text
-                style={styles.footerLink}
-                onPress={() => navigation.goBack()}
+            <View style={styles.socialRow}>
+              <TouchableOpacity
+                style={[
+                  styles.socialBtn,
+                  (googleSubmitting || submitting) && styles.socialBtnDisabled,
+                ]}
+                activeOpacity={0.85}
+                onPress={handleGooglePress}
+                disabled={googleSubmitting || submitting}
               >
-                Inicia sesión
+                {googleSubmitting ? (
+                  <ActivityIndicator color={colors.text} />
+                ) : (
+                  <>
+                    <FontAwesome name="google" size={18} color="#4285F4" />
+                    <Text style={styles.socialLabel}>Google</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.socialBtn, submitting && styles.socialBtnDisabled]}
+                activeOpacity={0.85}
+                onPress={() =>
+                  setFormError('El registro con Facebook estará disponible próximamente.')
+                }
+                disabled={submitting}
+              >
+                <View style={styles.fbCircle}>
+                  <FontAwesome name="facebook" size={12} color="#FFFFFF" />
+                </View>
+                <Text style={styles.socialLabel}>Facebook</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.footer}>
+              <Text style={styles.footerText}>
+                ¿Ya tienes cuenta?{' '}
+                <Text
+                  style={styles.footerLink}
+                  onPress={() => navigation.goBack()}
+                >
+                  Inicia sesión
+                </Text>
               </Text>
-            </Text>
+              <View style={styles.trustRow}>
+                <Ionicons name="shield-checkmark-outline" size={16} color={colors.textMuted} />
+                <Text style={styles.trustLabel}>Compra protegida en RD</Text>
+              </View>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -439,88 +397,101 @@ const RegisterScreen = ({ navigation }) => {
 };
 
 const getStyles = colors => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#fff' },
+  safe: { flex: 1, backgroundColor: colors.background },
   content: {
     flexGrow: 1,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
-    backgroundColor: '#FAFAFA',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
+    justifyContent: 'space-between',
+    gap: 16,
   },
   header: {
-    alignItems: 'center',
-    marginBottom: spacing.lg,
+    alignItems: 'flex-start',
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 8,
+    gap: 16,
   },
-  logoWrap: {
-    width: 76,
-    height: 76,
-    borderRadius: 22,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  logo: { width: 56, height: 56, borderRadius: 14 },
   brand: {
-    color: colors.primary,
-    fontSize: 20,
+    color: colors.text,
+    fontSize: 22,
     fontWeight: '800',
-    letterSpacing: 0.5,
-    marginBottom: spacing.md,
+    letterSpacing: -0.3,
+  },
+  headerTextGroup: {
+    gap: 4,
   },
   title: {
     color: colors.text,
-    fontSize: 24,
+    fontSize: 22,
+    lineHeight: 28,
     fontWeight: '800',
-    marginBottom: 6,
+    letterSpacing: -0.3,
   },
   subtitle: {
-    color: colors.textMuted,
-    fontSize: 13,
-    textAlign: 'center',
-    paddingHorizontal: spacing.md,
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  form: { gap: spacing.md },
+  sheet: {
+    flexGrow: 1,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderColor: colors.borderLight,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    gap: 16,
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 8,
+  },
+  form: { gap: 16 },
+  fieldGroup: { gap: 4 },
+  fieldLabel: {
+    color: colors.text,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FAFAFA',
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 4,
+    minHeight: 48,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
     borderWidth: 1,
-    borderColor: '#EFEFEF',
-    gap: spacing.sm,
+    borderColor: colors.border,
+    gap: 10,
   },
   input: {
     flex: 1,
     color: colors.text,
     fontSize: 14,
-    paddingVertical: 12,
+    lineHeight: 20,
+    paddingVertical: 6,
+  },
+  eyeBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -8,
   },
   formErrorBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: '#FFF1F1',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: colors.dangerSoft || '#FDF2F2',
     borderWidth: 1,
-    borderColor: '#FFD7D7',
+    borderColor: colors.dangerEdge || '#FFD7D7',
   },
   formErrorText: {
     color: colors.danger,
@@ -530,78 +501,86 @@ const getStyles = colors => StyleSheet.create({
   },
   primaryBtn: {
     backgroundColor: colors.primary,
-    borderRadius: radius.pill,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginTop: spacing.sm,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  primaryBtnDisabled: { opacity: 0.6 },
-  primaryLabel: {
-    color: '#fff',
-    fontWeight: '800',
-    fontSize: 15,
-    letterSpacing: 0.3,
-  },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
-  dividerLabel: { color: colors.textMuted, fontSize: 12 },
-  googleBtn: {
-    flexDirection: 'row',
+    borderRadius: 50,
+    minHeight: 48,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
-    backgroundColor: '#fff',
-    borderRadius: radius.pill,
-    paddingVertical: 14,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.08,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
-  googleBtnDisabled: { opacity: 0.6 },
-  googleIconWrap: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#fff',
+  primaryBtnDisabled: { opacity: 0.6 },
+  primaryLabel: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.borderLight },
+  dividerLabel: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
+  socialRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  socialBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 50,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  socialBtnDisabled: { opacity: 0.6 },
+  socialLabel: { color: colors.text, fontWeight: '600', fontSize: 12, lineHeight: 16 },
+  fbCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#1877F2',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  googleLabel: { color: colors.text, fontWeight: '700', fontSize: 14 },
   footer: {
     alignItems: 'center',
-    marginTop: spacing.xl,
-    paddingTop: spacing.lg,
+    gap: 12,
+    paddingTop: 4,
   },
-  footerText: { color: colors.textMuted, fontSize: 13 },
-  footerLink: { color: colors.primary, fontWeight: '800' },
-  legalSection: { gap: 10, marginTop: 4 },
+  footerText: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  footerLink: { color: colors.primary, fontWeight: '600' },
+  trustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  trustLabel: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
-    paddingHorizontal: 4,
+    gap: 8,
   },
   checkboxBox: {
-    width: 22,
-    height: 22,
+    width: 18,
+    height: 18,
     borderRadius: 6,
     borderWidth: 1.5,
     borderColor: colors.borderStrong,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
@@ -612,14 +591,13 @@ const getStyles = colors => StyleSheet.create({
   },
   checkboxText: {
     flex: 1,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 17,
     color: colors.textSecondary,
   },
   legalLink: {
     color: colors.primary,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
+    fontWeight: '600',
   },
 });
 

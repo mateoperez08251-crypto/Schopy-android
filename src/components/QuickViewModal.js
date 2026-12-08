@@ -19,6 +19,16 @@ const QuickViewModal = ({ product, visible, onClose, onView, onAdd }) => {
   const styles = getStyles(colors);
 
   if (!product) return null;
+  const imgUri =
+    product.imageUrl ||
+    product.image ||
+    (Array.isArray(product.images) ? product.images[0] : '') ||
+    '';
+  const priceNum = Number(product.price || 0);
+  const origNum = Number(product.originalPrice || 0);
+  const hasValidOriginal = origNum > priceNum && origNum > 0;
+  const discount = hasValidOriginal ? Math.round(100 - (priceNum * 100) / origNum) : 0;
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <TouchableWithoutFeedback onPress={onClose}>
@@ -26,21 +36,25 @@ const QuickViewModal = ({ product, visible, onClose, onView, onAdd }) => {
           <TouchableWithoutFeedback>
             <View style={styles.card}>
               <View style={styles.imgWrap}>
-                <Image
-                  source={{ uri: product.imageUrl || product.image }}
-                  style={styles.img}
-                  accessible={true}
-                  accessibilityRole="image"
-                  accessibilityLabel={product.name || 'Vista rápida de producto'}
-                  alt={product.name || 'Vista rápida de producto'}
-                />
-                {product.originalPrice && (
-                  <View style={styles.disc}>
-                    <Text style={styles.discText}>
-                      -{Math.round(100 - (product.price * 100) / product.originalPrice)}%
-                    </Text>
+                {imgUri ? (
+                  <Image
+                    source={{ uri: imgUri }}
+                    alt={product.name || 'Vista rápida de producto'}
+                    accessibilityLabel={product.name || 'Vista rápida de producto'}
+                    style={styles.img}
+                    accessible={true}
+                    accessibilityRole="image"
+                  />
+                ) : (
+                  <View style={styles.imgFallback}>
+                    <Ionicons name="image-outline" size={28} color={colors.textMuted} />
                   </View>
                 )}
+                {hasValidOriginal ? (
+                  <View style={styles.disc}>
+                    <Text style={styles.discText}>-{discount}%</Text>
+                  </View>
+                ) : null}
               </View>
               <View style={styles.body}>
                 <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
@@ -57,13 +71,13 @@ const QuickViewModal = ({ product, visible, onClose, onView, onAdd }) => {
                 </View>
                 <View style={styles.priceRow}>
                   <Text style={styles.price}>
-                    {`RD$ ${Number(product.price || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+                    {`RD$ ${priceNum.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
                   </Text>
-                  {product.originalPrice && (
+                  {hasValidOriginal ? (
                     <Text style={styles.original}>
-                      {`RD$ ${Number(product.originalPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+                      {`RD$ ${origNum.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
                     </Text>
-                  )}
+                  ) : null}
                 </View>
                 <View style={styles.actions}>
                   <TouchableOpacity
@@ -121,6 +135,7 @@ const getStyles = colors => StyleSheet.create({
   },
   imgWrap: { height: 186, backgroundColor: colors.surfaceDim, position: 'relative' },
   img: { width: '100%', height: '100%' },
+  imgFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   disc: {
     position: 'absolute',
     top: 10,
@@ -132,7 +147,7 @@ const getStyles = colors => StyleSheet.create({
   },
   discText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   body: { padding: 16 },
-  name: { fontSize: 14, fontWeight: '700', lineHeight: 19, color: colors.text },
+  name: { fontSize: 16, fontWeight: '700', lineHeight: 22, color: colors.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   metaChip: {
     flexDirection: 'row',
@@ -144,9 +159,9 @@ const getStyles = colors => StyleSheet.create({
     borderRadius: 50,
   },
   metaText: { fontSize: 11, color: colors.primary, fontWeight: '700' },
-  sold: { fontSize: 11, color: colors.textMuted },
+  sold: { fontSize: 12, color: colors.textMuted },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8 },
-  price: { fontSize: 18, fontWeight: '800', color: colors.primary },
+  price: { fontSize: 20, fontWeight: '700', color: colors.primary },
   original: {
     fontSize: 12,
     color: colors.textStrike,

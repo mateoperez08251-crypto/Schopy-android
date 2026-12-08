@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeProvider';
-import { spacing, radius } from '../../theme/spacing';
+import { radius } from '../../theme/spacing';
 
 const METHODS = [
   {
@@ -29,129 +29,127 @@ const METHODS = [
     desc: 'Pasarela segura · Banco Popular',
     icon: 'shield-checkmark-outline',
   },
-  {
-    id: 'cod',
-    label: 'Pago contra Entrega',
-    desc: 'Paga al recibir tu paquete en RD',
-    icon: 'cash-outline',
-  },
 ];
 
-const PaymentMethodSelector = ({ selected, onSelect }) => {
+const PaymentMethodSelector = ({ selected, selectedMethod, onSelect, onSelectMethod }) => {
   const { colors } = useTheme();
   const styles = useMemo(() => getStyles(colors), [colors]);
 
+  const activeId = selected ?? selectedMethod ?? 'card';
+  const handleSelect = onSelect || onSelectMethod;
+
   return (
-    <View style={styles.container}>
-      {METHODS.map((m) => {
-        const active = selected === m.id;
-        return (
-          <TouchableOpacity
-            key={m.id}
-            style={[styles.option, active && styles.optionActive]}
-            onPress={() => onSelect(m.id)}
-            activeOpacity={0.85}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: active }}
-          >
-            <View style={[styles.iconWrap, active && styles.iconWrapActive]}>
+    <View style={styles.card}>
+      <View style={styles.titleRow}>
+        <Ionicons name="wallet-outline" size={17} color={colors.primary} />
+        <Text style={styles.cardTitle}>Método de pago</Text>
+      </View>
+
+      <View style={styles.list}>
+        {METHODS.map((m) => {
+          const active = activeId === m.id;
+          return (
+            <TouchableOpacity
+              key={m.id}
+              style={[styles.option, active && styles.optionActive]}
+              onPress={() => handleSelect && handleSelect(m.id)}
+              activeOpacity={0.8}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={m.label}
+            >
+              <View style={[styles.iconBox, active && styles.iconBoxActive]}>
+                <Ionicons
+                  name={m.icon}
+                  size={18}
+                  color={active ? colors.primary : colors.textSecondary}
+                />
+              </View>
+
+              <View style={styles.textCol}>
+                <Text style={[styles.label, active && styles.labelActive]}>
+                  {m.label}
+                </Text>
+                <Text style={styles.desc}>{m.desc}</Text>
+              </View>
+
               <Ionicons
-                name={m.icon}
-                size={18}
-                color={active ? colors.primary : colors.textSecondary}
+                name={active ? 'radio-button-on' : 'radio-button-off'}
+                size={20}
+                color={active ? colors.primary : colors.textMuted}
               />
-            </View>
-            <View style={styles.textsCol}>
-              <Text style={styles.label} numberOfLines={1}>{m.label}</Text>
-              <Text style={styles.desc} numberOfLines={1}>{m.desc}</Text>
-            </View>
-            <View style={[styles.radio, active && styles.radioActive]}>
-              {active && <View style={styles.radioDot} />}
-            </View>
-          </TouchableOpacity>
-        );
-      })}
-      <View style={styles.securityRow}>
-        <Ionicons name="lock-closed-outline" size={14} color={colors.success} />
-        <Text style={styles.securityText}>
-          Cifrado SSL · Pago retenido hasta confirmar recepción
-        </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
 };
 
-const getStyles = (colors) => StyleSheet.create({
-  container: { gap: spacing.sm },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: 12,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  optionActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryTint,
-  },
-  iconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surfaceDim,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconWrapActive: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primaryEdge,
-  },
-  textsCol: { flex: 1, minWidth: 0 },
-  label: {
-    color: colors.text,
-    fontWeight: '700',
-    fontSize: 13.5,
-  },
-  desc: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 1,
-  },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioActive: {
-    borderColor: colors.primary,
-  },
-  radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.primary,
-  },
-  securityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingTop: 4,
-  },
-  securityText: {
-    color: colors.textMuted,
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-});
+const getStyles = (colors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 16,
+      gap: 12,
+    },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    cardTitle: {
+      color: colors.text,
+      fontSize: 14.5,
+      fontWeight: '700',
+    },
+    list: {
+      gap: 8,
+    },
+    option: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      padding: 12,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    optionActive: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primaryTint,
+    },
+    iconBox: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceDim,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconBoxActive: {
+      backgroundColor: colors.primarySoft,
+    },
+    textCol: {
+      flex: 1,
+      gap: 2,
+    },
+    label: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    labelActive: {
+      color: colors.primaryDark,
+    },
+    desc: {
+      color: colors.textMuted,
+      fontSize: 11.5,
+    },
+  });
 
 export default React.memo(PaymentMethodSelector);

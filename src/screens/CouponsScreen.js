@@ -1,568 +1,969 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useState, useCallback } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
+  TextInput,
   StyleSheet,
-  Animated,
-  LayoutAnimation,
-  Easing,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import FreeShippingCoupon from '../components/FreeShippingCoupon';
-import { useTheme } from "../theme/ThemeProvider";
-import { spacing, radius } from '../theme/spacing';
+import { useTheme } from '../theme/ThemeProvider';
+import { radius } from '../theme/spacing';
+import { useStore } from '../store/useStore';
+import { useToast } from '../components/Toast';
 
-
-const COUPONS = [
+const INITIAL_COUPONS = [
   {
-    id: 'c1',
-    code: 'HOLA_VEGA',
-    value: 'ENVÍO GRATIS',
-    desc: 'Válido para tu primera compra en La Vega',
-    icon: 'car-outline',
-    expires: '30 May 2026',
-    rules: 'Aplica este código en el carrito. No acumulable con otras ofertas. Monto mínimo: $500 RD.',
-    state: 'active',
-    tag: 'new',
+    id: 'c_schopy10',
+    code: 'SCHOPY10',
+    value: '10% OFF',
+    subtitle: 'Toda la tienda · Mín. RD$ 1,200',
+    cat: 'tienda',
+    expiring: false,
+    badge: 'Activo',
+    expiryText: 'Vence 30 dic',
+    icon: 'pricetag-outline',
+    tone: 'primary',
+    conditions: [
+      'Tope máximo de descuento: RD$ 800',
+      'Válido con Tarjeta, Toke y Azul del Popular',
+      'Acumulable con puntos Schopy Club',
+    ],
   },
   {
-    id: 'c2',
-    code: 'RAYO20',
-    value: '20% DESCUENTO',
-    desc: 'Descuento rápido en accesorios',
+    id: 'c_save10',
+    code: 'SAVE10',
+    value: '10% OFF',
+    subtitle: 'Bienvenida verificada · Sin tope en tienda',
+    cat: 'tienda',
+    expiring: true,
+    badge: 'Por vencer',
+    expiryText: 'Válido hoy hasta 11:59 PM',
     icon: 'flash-outline',
-    expires: '02 May 2026',
-    rules: 'Válido en categoría accesorios. No acumulable. Monto mínimo: $300 RD.',
-    state: 'active',
-    tag: 'urgent',
+    tone: 'danger',
+    conditions: [
+      'Aplica en tu carrito de compras en RD$',
+      'Válido en artículos participantes de Schopy RD',
+    ],
   },
   {
-    id: 'c3',
-    code: 'TECH50',
-    value: 'RD$ 500 OFF',
-    desc: 'En componentes y piezas técnicas',
-    icon: 'hardware-chip-outline',
-    expires: '15 Junio 2026',
-    rules: 'Aplica en componentes seleccionados. Compra mínima $1,500 RD.',
-    state: 'active',
-    tag: null,
-  },
-  {
-    id: 'c4',
-    code: 'BIENVENIDA',
-    value: '10% DESCUENTO',
-    desc: 'Bono nuevos usuarios',
-    icon: 'gift-outline',
-    expires: 'Canjeado: 12 Mar 2026',
-    rules: 'Aplicado en compra anterior.',
-    state: 'used',
-    tag: null,
-  },
-  {
-    id: 'c5',
-    code: 'BLACK25',
-    value: '25% BLACK FRIDAY',
-    desc: 'Temporada navideña',
-    icon: 'flame-outline',
-    expires: 'Venció: 30 Nov 2025',
-    rules: 'Cupón vencido.',
-    state: 'expired',
-    tag: null,
+    id: 'c_envio250',
+    code: 'ENVIO250',
+    value: 'RD$ 250',
+    subtitle: 'Envío expreso Caribe Express o Vimenpaq',
+    cat: 'envio',
+    expiring: false,
+    badge: 'Club',
+    expiryText: 'Vence 15 ene',
+    icon: 'car-outline',
+    tone: 'neutral',
+    conditions: [
+      'Aplica en envíos el mismo día en Santo Domingo y Santiago',
+      'Sujeto a cobertura de courier local',
+    ],
   },
 ];
 
-const Toast = ({ message, visible }) => {
-  const {
-    colors: colors
-  } = useTheme();
+const resolveTier = (points) => {
+  if (points >= 5000) return 'Platino';
+  if (points >= 2000) return 'Oro';
+  if (points >= 500) return 'Plata';
+  return 'Bronce';
+};
 
-  const styles = getStyles(colors);
+const CouponsScreen = ({ navigation }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
+  const showToast = useToast();
 
-  const translateY = useRef(new Animated.Value(80)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
+  const orders = useStore((s) => s.orders || []);
+  const userPoints = useStore((s) => s.userPoints || 0);
+  const applyDiscount = useStore((s) => s.applyDiscount);
 
-  useEffect(() => {
-    if (visible) {
-      Animated.parallel([
-        Animated.spring(translateY, {
-          toValue: 0,
-          friction: 7,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: 180,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      Animated.parallel([
-        Animated.timing(translateY, {
-          toValue: 80,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }
-  }, [visible, translateY, opacity]);
+  const [coupons, setCoupons] = useState(INITIAL_COUPONS);
+  const [tab, setTab] = useState('disponibles');
+  const [catFilter, setCatFilter] = useState('todos');
+  const [codeInput, setCodeInput] = useState('');
+  const [expandedIds, setExpandedIds] = useState({});
 
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[styles.toast, { transform: [{ translateY }], opacity }]}
-    >
-      <Ionicons name="checkmark-circle" size={18} color="#fff" style={{ marginRight: 8 }} />
-      <Text style={styles.toastLabel}>{message}</Text>
-    </Animated.View>
+  const tierName = resolveTier(Number(userPoints || 0));
+
+  const totalSaved = useMemo(
+    () => orders.reduce((acc, o) => acc + (Number(o.discount) || 0), 0),
+    [orders]
   );
-};
 
-const UrgencyTag = ({ tag }) => {
-  const {
-    colors: colors
-  } = useTheme();
+  const usedCoupons = useMemo(
+    () =>
+      orders
+        .filter((o) => Boolean(o.couponCode))
+        .map((o) => ({
+          id: o.id,
+          code: String(o.couponCode).toUpperCase(),
+          discount: Number(o.discount || 0),
+          shortOrderId: String(o.id || '').slice(0, 8).toUpperCase(),
+          order: o,
+        })),
+    [orders]
+  );
 
-  const styles = getStyles(colors);
+  const expiringCoupons = useMemo(
+    () => coupons.filter((c) => c.expiring),
+    [coupons]
+  );
 
-  if (tag === 'new') {
-    return (
-      <View style={[styles.tag, styles.tagNew]}>
-        <Text style={styles.tagLabel}>¡NUEVO!</Text>
-      </View>
-    );
-  }
-  if (tag === 'urgent') {
-    return (
-      <View style={[styles.tag, styles.tagUrgent]}>
-        <Text style={[styles.tagLabel, { color: colors.dangerStrong }]}>EXPIRA PRONTO</Text>
-      </View>
-    );
-  }
-  return null;
-};
+  const visibleAvailable = useMemo(() => {
+    const base = tab === 'vencer' ? expiringCoupons : coupons;
+    if (tab !== 'disponibles' || catFilter === 'todos') return base;
+    return base.filter((c) => c.cat === catFilter);
+  }, [tab, catFilter, coupons, expiringCoupons]);
 
-const CouponCard = ({ coupon, onCopy, onShop }) => {
-  const {
-    colors: colors
-  } = useTheme();
+  const toggleDetails = useCallback((id) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
 
-  const styles = getStyles(colors);
+  const handleCopyCode = useCallback(
+    (code) => {
+      showToast(`Código copiado: ${code}`, 'success');
+    },
+    [showToast]
+  );
 
-  const [showInfo, setShowInfo] = useState(false);
-  const expired = coupon.state === 'expired';
-  const used = coupon.state === 'used';
-  const dim = expired || used;
+  const handleUseInCart = useCallback(
+    (code) => {
+      const res = applyDiscount?.(code);
+      if (res?.ok) {
+        showToast(`Cupón ${code} aplicado al carrito`, 'success');
+      } else {
+        showToast(`Código ${code} listo para usar en carrito`, 'info');
+      }
+      navigation.navigate('Tabs', { screen: 'Cart' });
+    },
+    [applyDiscount, navigation, showToast]
+  );
 
-  const toggleInfo = () => {
-    LayoutAnimation.configureNext({
-      duration: 220,
-      create: { type: 'easeInEaseOut', property: 'opacity' },
-      update: { type: 'spring', springDamping: 0.75 },
-    });
-    setShowInfo((v) => !v);
-  };
+  const handleRedeemCode = useCallback(() => {
+    const clean = codeInput.trim().toUpperCase();
+    if (clean.length < 3) {
+      showToast('Ingresa un código válido', 'error');
+      return;
+    }
+
+    const exists = coupons.some((c) => c.code === clean);
+    if (!exists) {
+      const res = applyDiscount?.(clean);
+      const added = {
+        id: `c_${Date.now()}`,
+        code: clean,
+        value: res?.ok ? '10% OFF' : 'CUPÓN',
+        subtitle: res?.ok
+          ? 'Aplicado a tu carrito actual'
+          : 'Guardado para validar en checkout',
+        cat: 'tienda',
+        expiring: false,
+        badge: 'Nuevo',
+        expiryText: 'Vigente',
+        icon: 'pricetag-outline',
+        tone: 'primary',
+        conditions: [
+          'Se valida automáticamente al confirmar tu orden en RD$',
+        ],
+      };
+      setCoupons((prev) => [added, ...prev]);
+    }
+    setCodeInput('');
+    setTab('disponibles');
+    showToast(`Cupón ${clean} agregado`, 'success');
+  }, [codeInput, coupons, applyDiscount, showToast]);
 
   return (
-    <View style={[styles.ticket, expired && styles.ticketExpired]}>
-      <View style={styles.notchLeft} />
-      <View style={styles.notchRight} />
-      <UrgencyTag tag={coupon.tag} />
-      <View style={styles.body}>
-        <View style={[styles.iconBig, dim && styles.iconDim]}>
-          <Ionicons
-            name={coupon.icon}
-            size={32}
-            color={dim ? '#999' : colors.primary}
-          />
+    <SafeAreaView edges={['top']} style={styles.safe}>
+      {/* Contextual Header sin logo */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+            accessibilityLabel="Volver a mi perfil"
+            activeOpacity={0.8}
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </TouchableOpacity>
+          <View style={styles.headerTextCol}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              Mis cupones
+            </Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {`${coupons.length} disponibles · ${usedCoupons.length} usados`}
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.divider}>
-          {Array.from({ length: 12 }).map((_, i) => {
+        <View style={styles.clubPill}>
+          <Ionicons name="ribbon" size={14} color={colors.gold} />
+          <Text style={styles.clubPillText}>{`Club ${tierName}`}</Text>
+        </View>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 20) + 24 },
+        ]}
+      >
+        {/* Dynamic Savings Summary Card */}
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryLeft}>
+            <Text style={styles.summaryOverline}>Ahorro acumulado</Text>
+            <Text style={styles.summaryAmount}>
+              {`RD$ ${totalSaved.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+            </Text>
+            <Text style={styles.summaryMeta}>
+              {`En ${orders.length} ${orders.length === 1 ? 'compra' : 'compras'}`}
+            </Text>
+          </View>
+
+          <View style={styles.summaryMiniBox}>
+            <View style={styles.miniStatRow}>
+              <Text style={styles.miniStatKey}>Activos</Text>
+              <Text style={[styles.miniStatVal, { color: colors.primary }]}>
+                {coupons.length}
+              </Text>
+            </View>
+            <View style={styles.miniStatRow}>
+              <Text style={styles.miniStatKey}>Por vencer</Text>
+              <Text style={[styles.miniStatVal, { color: colors.danger }]}>
+                {expiringCoupons.length}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Redeem Coupon Input Bar */}
+        <View style={styles.redeemBar}>
+          <TextInput
+            value={codeInput}
+            onChangeText={setCodeInput}
+            placeholder="Ej: SAVE10 o SCHOPY10"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            style={styles.redeemInput}
+            maxLength={24}
+          />
+          <TouchableOpacity
+            style={styles.redeemBtn}
+            onPress={handleRedeemCode}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.redeemBtnText}>Canjear</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* 3-Segment Tabs */}
+        <View style={styles.tabsBar}>
+          {[
+            { id: 'disponibles', label: `Disponibles (${coupons.length})` },
+            { id: 'vencer', label: `Por vencer (${expiringCoupons.length})` },
+            { id: 'usados', label: `Usados (${usedCoupons.length})` },
+          ].map((t) => {
+            const active = tab === t.id;
             return (
-              <View
-                key={i}
-                style={[styles.dot, dim && { backgroundColor: '#CCC' }]}
-              />
+              <TouchableOpacity
+                key={t.id}
+                style={[styles.tabPill, active && styles.tabPillActive]}
+                onPress={() => setTab(t.id)}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[styles.tabText, active && styles.tabTextActive]}
+                  numberOfLines={1}
+                >
+                  {t.label}
+                </Text>
+              </TouchableOpacity>
             );
           })}
         </View>
 
-        <View style={styles.info}>
-          <View style={styles.infoTop}>
-            <TouchableOpacity
-              onPress={() => !dim && onCopy(coupon.code)}
-              activeOpacity={0.7}
-              style={{ flex: 1 }}
-            >
-              <Text
-                style={[styles.code, dim && styles.textDim]}
-                numberOfLines={1}
-              >
-                {coupon.code}
+        {/* Category Chips when Disponibles */}
+        {tab === 'disponibles' && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.catsRow}
+          >
+            {[
+              { id: 'todos', label: 'Todos' },
+              { id: 'tienda', label: 'Toda la tienda' },
+              { id: 'envio', label: 'Envío' },
+              { id: 'marca', label: 'Tiendas RD' },
+            ].map((cat) => {
+              const active = catFilter === cat.id;
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[styles.catChip, active && styles.catChipActive]}
+                  onPress={() => setCatFilter(cat.id)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[styles.catChipText, active && styles.catChipTextActive]}
+                  >
+                    {cat.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
+
+        {/* Coupons List */}
+        {tab === 'usados' ? (
+          usedCoupons.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconCircle}>
+                <Ionicons name="ticket-outline" size={24} color={colors.primary} />
+              </View>
+              <Text style={styles.emptyTitle}>Sin cupones usados</Text>
+              <Text style={styles.emptySub}>
+                Cuando apliques un cupón en tus compras aparecerá el historial aquí.
               </Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={toggleInfo} hitSlop={8} style={styles.infoBtn}>
-              <Ionicons
-                name="information-circle-outline"
-                size={18}
-                color={dim ? '#999' : colors.primary}
-              />
-            </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.listGap}>
+              {usedCoupons.map((u) => (
+                <TouchableOpacity
+                  key={u.id}
+                  style={styles.usedCard}
+                  onPress={() => navigation.navigate('OrderDetail', { order: u.order })}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.usedLeft}>
+                    <View style={styles.usedIconBox}>
+                      <Ionicons
+                        name="ticket-outline"
+                        size={19}
+                        color={colors.textMuted}
+                      />
+                    </View>
+                    <View style={styles.usedTextCol}>
+                      <Text style={styles.usedTitle} numberOfLines={1}>
+                        {u.discount > 0
+                          ? `RD$ ${u.discount.toLocaleString('en-US')} · ${u.code}`
+                          : u.code}
+                      </Text>
+                      <Text style={styles.usedSub} numberOfLines={1}>
+                        {`Usado en Orden #${u.shortOrderId} · Ver detalle`}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.usedBadge}>
+                    <Text style={styles.usedBadgeText}>Usado</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )
+        ) : visibleAvailable.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconCircle}>
+              <Ionicons name="pricetag-outline" size={24} color={colors.primary} />
+            </View>
+            <Text style={styles.emptyTitle}>Sin cupones en esta categoría</Text>
+            <Text style={styles.emptySub}>
+              Prueba otro filtro o canjea un código promocional arriba.
+            </Text>
           </View>
-          <Text style={[styles.value, dim && styles.textDim]}>{coupon.value}</Text>
-          <Text style={styles.desc}>{coupon.desc}</Text>
-          <Text style={styles.expires}>{coupon.expires}</Text>
-        </View>
-      </View>
-      {showInfo && (
-        <View style={styles.rulesBox}>
-          <Text style={styles.rulesTitle}>¿Cómo funciona?</Text>
-          <Text style={styles.rulesText}>{coupon.rules}</Text>
-        </View>
-      )}
-      {!dim && (
-        <View style={styles.actions}>
-          <TouchableOpacity
-            style={styles.copyBtn}
-            onPress={() => onCopy(coupon.code)}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="copy-outline" size={14} color={colors.primary} />
-            <Text style={styles.copyLabel}>Copiar</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.shopBtn}
-            onPress={onShop}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.shopLabel}>IR A LA TIENDA</Text>
-            <Ionicons name="arrow-forward" size={14} color="#fff" style={{ marginLeft: 6 }} />
-          </TouchableOpacity>
-        </View>
-      )}
-      {used && (
-        <View style={styles.stamp}>
-          <Text style={styles.stampLabel}>CANJEADO</Text>
-        </View>
-      )}
-    </View>
-  );
-};
+        ) : (
+          <View style={styles.listGap}>
+            {visibleAvailable.map((c) => {
+              const expanded = Boolean(expandedIds[c.id]);
+              const isDanger = c.tone === 'danger';
+              const isPrimary = c.tone === 'primary';
 
-const CouponsScreen = ({ navigation }) => {
-  const {
-    colors: colors
-  } = useTheme();
+              return (
+                <View
+                  key={c.id}
+                  style={[
+                    styles.couponCard,
+                    isPrimary && { borderColor: colors.primaryEdge },
+                  ]}
+                >
+                  {/* Top Banner */}
+                  <View
+                    style={[
+                      styles.couponTop,
+                      isPrimary && {
+                        backgroundColor: colors.primaryTint,
+                        borderBottomColor: colors.primaryEdge,
+                      },
+                      isDanger && {
+                        backgroundColor: colors.dangerSoft,
+                        borderBottomColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.couponTopLeft}>
+                      <View
+                        style={[
+                          styles.couponIconBox,
+                          isPrimary && { backgroundColor: colors.primary },
+                          isDanger && { backgroundColor: colors.danger },
+                          !isPrimary &&
+                            !isDanger && { backgroundColor: colors.warningSoft },
+                        ]}
+                      >
+                        <Ionicons
+                          name={c.icon}
+                          size={20}
+                          color={isPrimary || isDanger ? '#FFFFFF' : colors.warning}
+                        />
+                      </View>
+                      <View style={styles.couponHeadText}>
+                        <Text
+                          style={[
+                            styles.couponValue,
+                            isPrimary && { color: colors.primary },
+                            isDanger && { color: colors.dangerStrong },
+                          ]}
+                        >
+                          {c.value}
+                        </Text>
+                        <Text style={styles.couponSub} numberOfLines={1}>
+                          {c.subtitle}
+                        </Text>
+                      </View>
+                    </View>
 
-  const styles = getStyles(colors);
+                    <View
+                      style={[
+                        styles.statusPill,
+                        isPrimary && { backgroundColor: colors.successSoft },
+                        isDanger && { backgroundColor: colors.danger },
+                        !isPrimary &&
+                          !isDanger && { backgroundColor: colors.primarySoft },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusPillText,
+                          isPrimary && { color: colors.success },
+                          isDanger && { color: '#FFFFFF' },
+                          !isPrimary &&
+                            !isDanger && { color: colors.primaryDark },
+                        ]}
+                      >
+                        {c.badge}
+                      </Text>
+                    </View>
+                  </View>
 
-  const insets = useSafeAreaInsets();
-  const [filter, setFilter] = useState('all');
-  const [toast, setToast] = useState(null);
-  const toastTimer = useRef(null);
+                  {/* Body */}
+                  <View style={styles.couponBody}>
+                    <View style={styles.codeExpiryRow}>
+                      <Text style={styles.codeText}>{`Código: ${c.code}`}</Text>
+                      <Text
+                        style={[
+                          styles.expiryText,
+                          isDanger && { color: colors.danger, fontWeight: '600' },
+                        ]}
+                      >
+                        {c.expiryText}
+                      </Text>
+                    </View>
 
-  const filtered =
-    filter === 'all' ? COUPONS : COUPONS.filter((c) => c.state === filter);
+                    <TouchableOpacity
+                      style={styles.detailsToggle}
+                      onPress={() => toggleDetails(c.id)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.detailsToggleText}>Ver condiciones</Text>
+                      <Ionicons
+                        name={expanded ? 'chevron-up' : 'chevron-down'}
+                        size={15}
+                        color={colors.primary}
+                      />
+                    </TouchableOpacity>
 
-  const FILTERS = [
-    { id: 'all', label: 'Todos' },
-    { id: 'active', label: 'Activos' },
-    { id: 'used', label: 'Usados' },
-    { id: 'expired', label: 'Vencidos' },
-  ];
+                    {expanded && (
+                      <View style={styles.conditionsBox}>
+                        {c.conditions.map((line) => (
+                          <Text key={line} style={styles.conditionLine}>
+                            {`• ${line}`}
+                          </Text>
+                        ))}
+                      </View>
+                    )}
 
-  const handleCopy = (code) => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(`¡Código copiado: ${code}!`);
-    toastTimer.current = setTimeout(() => setToast(null), 1800);
-  };
+                    <View style={styles.actionsRow}>
+                      <TouchableOpacity
+                        style={styles.copyBtn}
+                        onPress={() => handleCopyCode(c.code)}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="copy-outline" size={15} color={colors.text} />
+                        <Text style={styles.copyBtnText}>Copiar código</Text>
+                      </TouchableOpacity>
 
-  const goToShop = () => {
-    navigation.navigate('Tabs', { screen: 'Home' });
-  };
-
-  useEffect(() => () => toastTimer.current && clearTimeout(toastTimer.current), []);
-
-  return (
-    <SafeAreaView edges={['top']} style={styles.safe}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Mis Cupones</Text>
-        <View style={{ width: 40, height: 40 }} />
-      </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}
-      >
-        {FILTERS.map(f => {
-          return (
-            <TouchableOpacity
-              key={f.id}
-              style={[styles.filter, filter === f.id && styles.filterActive]}
-              onPress={() => setFilter(f.id)}
-              activeOpacity={0.85}
-            >
-              <Text
-                style={[
-                  styles.filterLabel,
-                  filter === f.id && styles.filterLabelActive,
-                ]}
-              >
-                {f.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+                      <TouchableOpacity
+                        style={styles.useBtn}
+                        onPress={() => handleUseInCart(c.code)}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="bag-outline" size={15} color="#FFFFFF" />
+                        <Text style={styles.useBtnText}>Usar en carrito</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: 62 + Math.max(insets.bottom, 12) + spacing.xl },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {filter === 'all' || filter === 'active' ? (
-          <FreeShippingCoupon
-            onCopy={handleCopy}
-            onComplete={() => navigation.getParent()?.navigate('Cart')}
-          />
-        ) : null}
-
-        {filtered.map(c => {
-          return (
-            <CouponCard
-              key={c.id}
-              coupon={c}
-              onCopy={handleCopy}
-              onShop={goToShop}
-            />
-          );
-        })}
-      </ScrollView>
-      <Toast message={toast} visible={!!toast} />
     </SafeAreaView>
   );
 };
 
-const NOTCH = 22;
+const getStyles = (colors) =>
+  StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 10,
+      gap: 10,
+    },
+    headerLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerTextCol: {
+      flex: 1,
+    },
+    headerTitle: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: '700',
+      letterSpacing: -0.3,
+    },
+    headerSub: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginTop: 1,
+    },
+    clubPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.warningSoft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    clubPillText: {
+      color: colors.warning,
+      fontSize: 11.5,
+      fontWeight: '700',
+    },
+    content: {
+      paddingHorizontal: 20,
+      paddingTop: 6,
+      gap: 14,
+    },
 
-const getStyles = colors => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  headerTitle: { color: colors.text, fontWeight: '700', fontSize: 18 },
-  filterRow: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: spacing.sm,
-  },
-  filter: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginRight: spacing.sm,
-  },
-  filterActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  filterLabel: { color: colors.text, fontWeight: '600', fontSize: 12.5 },
-  filterLabelActive: { color: '#fff', fontWeight: '700' },
-  content: { padding: spacing.md, gap: spacing.md },
-  ticket: {
-    backgroundColor: '#fff',
-    borderRadius: radius.card,
-    padding: spacing.md,
-    paddingTop: spacing.lg,
-    marginBottom: spacing.md,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
-  },
-  ticketExpired: { backgroundColor: '#F2F2F2' },
-  notchLeft: {
-    position: 'absolute',
-    left: -NOTCH / 2,
-    top: '50%',
-    marginTop: -NOTCH / 2,
-    width: NOTCH,
-    height: NOTCH,
-    borderRadius: NOTCH / 2,
-    backgroundColor: colors.background,
-  },
-  notchRight: {
-    position: 'absolute',
-    right: -NOTCH / 2,
-    top: '50%',
-    marginTop: -NOTCH / 2,
-    width: NOTCH,
-    height: NOTCH,
-    borderRadius: NOTCH / 2,
-    backgroundColor: colors.background,
-  },
-  tag: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-  },
-  tagNew: { backgroundColor: colors.primary },
-  tagUrgent: {
-    backgroundColor: '#FFE9E9',
-    borderWidth: 1,
-    borderColor: '#FFD9D9',
-  },
-  tagLabel: { color: '#fff', fontWeight: '900', fontSize: 9.5, letterSpacing: 0.5 },
-  body: { flexDirection: 'row' },
-  iconBig: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-  },
-  iconDim: { backgroundColor: '#E5E5E5' },
-  divider: {
-    width: 1,
-    marginHorizontal: spacing.sm,
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  dot: { width: 2, height: 4, borderRadius: 1, backgroundColor: '#D8D8D8' },
-  info: { flex: 1, justifyContent: 'center' },
-  infoTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  code: {
-    color: colors.text,
-    fontWeight: '900',
-    fontSize: 17,
-    letterSpacing: 0.5,
-  },
-  infoBtn: { padding: 2 },
-  value: { color: colors.primary, fontWeight: '800', fontSize: 14, marginTop: 2 },
-  desc: { color: colors.textMuted, fontSize: 11.5, marginTop: 4, lineHeight: 15 },
-  expires: { color: colors.textMuted, fontSize: 10.5, marginTop: 4, fontWeight: '600' },
-  textDim: { color: '#888' },
-  rulesBox: {
-    marginTop: spacing.md,
-    padding: spacing.sm,
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.primaryEdge,
-  },
-  rulesTitle: {
-    color: colors.primary,
-    fontWeight: '800',
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  rulesText: { color: colors.text, fontSize: 11.5, lineHeight: 16 },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  copyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    backgroundColor: '#fff',
-  },
-  copyLabel: { color: colors.primary, fontWeight: '800', fontSize: 12 },
-  shopBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    paddingVertical: 12,
-    borderRadius: radius.pill,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  shopLabel: { color: '#fff', fontWeight: '800', fontSize: 12, letterSpacing: 0.5 },
-  stamp: {
-    position: 'absolute',
-    top: '50%',
-    right: 24,
-    marginTop: -16,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderWidth: 2,
-    borderColor: colors.dangerStrong,
-    borderRadius: 4,
-    transform: [{ rotate: '-15deg' }],
-    backgroundColor: 'rgba(255,255,255,0.7)',
-  },
-  stampLabel: {
-    color: colors.dangerStrong,
-    fontWeight: '900',
-    fontSize: 12,
-    letterSpacing: 1.5,
-  },
-  toast: {
-    position: 'absolute',
-    bottom: 32,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.text,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    borderRadius: radius.pill,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
-  },
-  toastLabel: { color: '#fff', fontWeight: '700', fontSize: 13 },
-});
+    summaryCard: {
+      backgroundColor: colors.primaryTint,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      borderRadius: radius.card,
+      padding: 16,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    summaryLeft: {
+      flex: 1,
+      gap: 2,
+    },
+    summaryOverline: {
+      color: colors.primary,
+      fontSize: 11,
+      fontWeight: '700',
+      textTransform: 'uppercase',
+    },
+    summaryAmount: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: '800',
+    },
+    summaryMeta: {
+      color: colors.textSecondary,
+      fontSize: 12,
+    },
+    summaryMiniBox: {
+      width: 132,
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 10,
+      gap: 6,
+    },
+    miniStatRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    miniStatKey: {
+      color: colors.textMuted,
+      fontSize: 12,
+    },
+    miniStatVal: {
+      fontSize: 13,
+      fontWeight: '800',
+    },
+
+    redeemBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 8,
+    },
+    redeemInput: {
+      flex: 1,
+      minHeight: 40,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      color: colors.text,
+      fontSize: 13.5,
+    },
+    redeemBtn: {
+      minHeight: 40,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    redeemBtnText: {
+      color: '#FFFFFF',
+      fontSize: 13,
+      fontWeight: '700',
+    },
+
+    tabsBar: {
+      flexDirection: 'row',
+      gap: 4,
+      backgroundColor: colors.surfaceDim,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 4,
+    },
+    tabPill: {
+      flex: 1,
+      minHeight: 34,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 6,
+    },
+    tabPillActive: {
+      backgroundColor: colors.primary,
+    },
+    tabText: {
+      color: colors.textSecondary,
+      fontSize: 11.5,
+      fontWeight: '600',
+    },
+    tabTextActive: {
+      color: '#FFFFFF',
+      fontWeight: '700',
+    },
+
+    catsRow: {
+      gap: 8,
+    },
+    catChip: {
+      paddingHorizontal: 12,
+      minHeight: 32,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    catChipActive: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primaryEdge,
+    },
+    catChipText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    catChipTextActive: {
+      color: colors.primaryDark,
+      fontWeight: '700',
+    },
+
+    listGap: {
+      gap: 12,
+    },
+    couponCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      overflow: 'hidden',
+      shadowColor: colors.shadowSoft,
+      shadowOpacity: 1,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 1,
+    },
+    couponTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      backgroundColor: colors.surfaceDim,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      borderStyle: 'dashed',
+      gap: 10,
+    },
+    couponTopLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    couponIconBox: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    couponHeadText: {
+      flex: 1,
+    },
+    couponValue: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '800',
+    },
+    couponSub: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      marginTop: 1,
+    },
+    statusPill: {
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    statusPillText: {
+      fontSize: 11,
+      fontWeight: '700',
+    },
+
+    couponBody: {
+      padding: 16,
+      gap: 10,
+    },
+    codeExpiryRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    codeText: {
+      color: colors.text,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
+    expiryText: {
+      color: colors.textMuted,
+      fontSize: 12,
+    },
+    detailsToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      alignSelf: 'flex-start',
+    },
+    detailsToggleText: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    conditionsBox: {
+      backgroundColor: colors.surfaceDim,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 10,
+      gap: 4,
+    },
+    conditionLine: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    actionsRow: {
+      flexDirection: 'row',
+      gap: 8,
+      paddingTop: 2,
+    },
+    copyBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      minHeight: 38,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    copyBtnText: {
+      color: colors.text,
+      fontSize: 12.5,
+      fontWeight: '600',
+    },
+    useBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      minHeight: 38,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primary,
+    },
+    useBtnText: {
+      color: '#FFFFFF',
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+
+    usedCard: {
+      backgroundColor: colors.surfaceDim,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 16,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    usedLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    usedIconBox: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    usedTextCol: {
+      flex: 1,
+      gap: 2,
+    },
+    usedTitle: {
+      color: colors.text,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
+    usedSub: {
+      color: colors.textMuted,
+      fontSize: 12,
+    },
+    usedBadge: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    usedBadgeText: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 24,
+      alignItems: 'center',
+      gap: 8,
+    },
+    emptyIconCircle: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyTitle: {
+      color: colors.text,
+      fontSize: 15.5,
+      fontWeight: '700',
+    },
+    emptySub: {
+      color: colors.textMuted,
+      fontSize: 12.5,
+      textAlign: 'center',
+    },
+  });
 
 export default CouponsScreen;

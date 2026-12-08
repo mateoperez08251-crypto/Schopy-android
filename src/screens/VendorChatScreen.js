@@ -1,10 +1,11 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   FlatList,
+  Image,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -13,18 +14,30 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
-import { spacing, radius } from '../theme/spacing';
 import { auth, db } from '../config/firebaseConfig';
-import { collection, query, where, orderBy, addDoc, serverTimestamp, onSnapshot, doc, getDocs, updateDoc, setDoc, increment } from 'firebase/firestore';
+import {
+  collection,
+  query,
+  where,
+  orderBy,
+  addDoc,
+  serverTimestamp,
+  onSnapshot,
+  doc,
+  getDocs,
+  updateDoc,
+  setDoc,
+  increment,
+} from 'firebase/firestore';
 import { useStore } from '../store/useStore';
 import { submitProductReviewApi } from '../middleware/apiMiddleware';
 import { sanitizeRouteId, sanitizeRouteText } from '../utils/safeLinking';
 
 const QUICK_REPLIES = [
-  '¿Está disponible?',
-  '¿Hacen envíos a mi zona?',
-  '¿Tienen garantía?',
-  '¿Aceptan pagos en cuotas?',
+  { label: '¿Tienen talla M?', text: '¿Tienen talla M?' },
+  { label: '¿Cuándo llega?', text: '¿Cuándo llega a mi zona?' },
+  { label: '¿Aceptan devolución?', text: '¿Aceptan devolución?' },
+  { label: '¿Está disponible?', text: '¿Está disponible?' },
 ];
 
 const CouponBubble = ({ item, isMe, colors, user, onSendAction }) => {
@@ -32,7 +45,6 @@ const CouponBubble = ({ item, isMe, colors, user, onSendAction }) => {
 
   const handleSave = async () => {
     try {
-      // Guardar en la colección global de user_coupons
       const couponsRef = collection(db, 'user_coupons');
       await addDoc(couponsRef, {
         userId: user?.uid,
@@ -40,7 +52,7 @@ const CouponBubble = ({ item, isMe, colors, user, onSendAction }) => {
         discount: item.payload?.discount || '',
         vendorId: item.vendorId || null,
         savedAt: serverTimestamp(),
-        used: false
+        used: false,
       });
       setSaved(true);
 
@@ -53,31 +65,79 @@ const CouponBubble = ({ item, isMe, colors, user, onSendAction }) => {
   };
 
   return (
-    <View style={{ marginBottom: 4, padding: 12, backgroundColor: isMe ? 'rgba(255,255,255,0.1)' : '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: isMe ? 'rgba(255,255,255,0.3)' : '#e2e8f0', alignItems: 'center', width: 220 }}>
-      <Text style={{ fontSize: 13, fontWeight: '700', color: isMe ? '#fff' : colors.primary }}>🎟️ Cupón de Descuento</Text>
-      <Text style={{ fontSize: 18, fontWeight: '800', color: isMe ? '#fff' : colors.primary, marginVertical: 8 }}>{item.payload?.discount}</Text>
-      <Text style={{ fontSize: 12, color: isMe ? '#fff' : colors.textMuted, marginBottom: 12 }}>Código: {item.payload?.code}</Text>
-      
-      {!isMe && (
-        saved ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#10b981', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 6, width: '100%', justifyContent: 'center' }}>
-            <Ionicons name="checkmark" size={16} color="#fff" style={{ marginRight: 4 }} />
-            <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>Guardado</Text>
+    <View
+      style={{
+        marginBottom: 4,
+        padding: 12,
+        backgroundColor: isMe ? 'rgba(255,255,255,0.12)' : colors.surfaceDim,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: isMe ? 'rgba(255,255,255,0.28)' : colors.borderLight,
+        alignItems: 'center',
+        width: 224,
+      }}
+    >
+      <Text style={{ fontSize: 13, fontWeight: '700', color: isMe ? '#FFFFFF' : colors.primary }}>
+        Cupón de Descuento
+      </Text>
+      <Text
+        style={{
+          fontSize: 18,
+          fontWeight: '800',
+          color: isMe ? '#FFFFFF' : colors.primary,
+          marginVertical: 8,
+        }}
+      >
+        {item.payload?.discount}
+      </Text>
+      <Text
+        style={{
+          fontSize: 12,
+          color: isMe ? 'rgba(255,255,255,0.9)' : colors.textMuted,
+          marginBottom: 12,
+        }}
+      >
+        Código: {item.payload?.code}
+      </Text>
+
+      {!isMe &&
+        (saved ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: colors.success,
+              paddingVertical: 7,
+              paddingHorizontal: 12,
+              borderRadius: 50,
+              width: '100%',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="checkmark" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
+            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>Guardado</Text>
           </View>
         ) : (
-          <TouchableOpacity 
-            style={{ backgroundColor: colors.primary, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 6, width: '100%' }}
+          <TouchableOpacity
+            style={{
+              backgroundColor: colors.primary,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
+              borderRadius: 50,
+              width: '100%',
+            }}
             onPress={handleSave}
           >
-            <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold', textAlign: 'center' }}>Guardar Cupón</Text>
+            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center' }}>
+              Guardar Cupón
+            </Text>
           </TouchableOpacity>
-        )
-      )}
+        ))}
     </View>
   );
 };
 
-const ReviewBubble = ({ item, isMe, colors, vendorId, user, productId, onSendReview }) => {
+const ReviewBubble = ({ item, isMe, colors, vendorId, productId, onSendReview }) => {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -106,10 +166,9 @@ const ReviewBubble = ({ item, isMe, colors, vendorId, user, productId, onSendRev
       }
       setSubmitted(true);
 
-      // Enviar notificación al chat para que el vendedor lo vea
       if (onSendReview) {
         onSendReview(
-          `He calificado el servicio con ${rating} ⭐.\nMi comentario: "${cleanComment || 'Sin comentarios'}"`,
+          `He calificado el servicio con ${rating} estrellas.\nMi comentario: "${cleanComment || 'Sin comentarios'}"`,
           'review_result',
           { rating, comment: cleanComment }
         );
@@ -123,9 +182,31 @@ const ReviewBubble = ({ item, isMe, colors, vendorId, user, productId, onSendRev
 
   if (submitted) {
     return (
-      <View style={{ marginBottom: 4, padding: 12, backgroundColor: isMe ? 'rgba(255,255,255,0.1)' : '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: isMe ? 'rgba(255,255,255,0.3)' : '#e2e8f0', alignItems: 'center' }}>
-        <Ionicons name="checkmark-circle" size={32} color="#10b981" style={{ marginBottom: 4 }} />
-        <Text style={{ fontSize: 14, fontWeight: 'bold', color: isMe ? '#fff' : colors.text, textAlign: 'center' }}>
+      <View
+        style={{
+          marginBottom: 4,
+          padding: 12,
+          backgroundColor: isMe ? 'rgba(255,255,255,0.12)' : colors.surfaceDim,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: isMe ? 'rgba(255,255,255,0.28)' : colors.borderLight,
+          alignItems: 'center',
+        }}
+      >
+        <Ionicons
+          name="checkmark-circle"
+          size={30}
+          color={colors.success}
+          style={{ marginBottom: 4 }}
+        />
+        <Text
+          style={{
+            fontSize: 14,
+            fontWeight: '700',
+            color: isMe ? '#FFFFFF' : colors.text,
+            textAlign: 'center',
+          }}
+        >
           ¡Gracias por tu reseña!
         </Text>
       </View>
@@ -133,19 +214,44 @@ const ReviewBubble = ({ item, isMe, colors, vendorId, user, productId, onSendRev
   }
 
   return (
-    <View style={{ marginBottom: 4, padding: 12, backgroundColor: isMe ? 'rgba(255,255,255,0.1)' : '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: isMe ? 'rgba(255,255,255,0.3)' : '#e2e8f0', alignItems: 'center', width: 260 }}>
-      <Ionicons name="star" size={28} color="#fbbf24" style={{ marginBottom: 4 }} />
-      <Text style={{ fontSize: 14, fontWeight: 'bold', color: isMe ? '#fff' : colors.text, textAlign: 'center', marginBottom: 4 }}>
+    <View
+      style={{
+        marginBottom: 4,
+        padding: 12,
+        backgroundColor: isMe ? 'rgba(255,255,255,0.12)' : colors.surfaceDim,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: isMe ? 'rgba(255,255,255,0.28)' : colors.borderLight,
+        alignItems: 'center',
+        width: 256,
+      }}
+    >
+      <Ionicons name="star" size={26} color="#D97706" style={{ marginBottom: 4 }} />
+      <Text
+        style={{
+          fontSize: 14,
+          fontWeight: '700',
+          color: isMe ? '#FFFFFF' : colors.text,
+          textAlign: 'center',
+          marginBottom: 8,
+        }}
+      >
         {item.payload?.title || 'Dinos tu experiencia'}
       </Text>
-      
-      <View style={{ flexDirection: 'row', gap: 4, marginBottom: 8 }}>
-        {[1,2,3,4,5].map(i => (
+
+      <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
+        {[1, 2, 3, 4, 5].map((i) => (
           <TouchableOpacity key={i} onPress={() => setRating(i)}>
-            <Ionicons 
-              name={rating >= i ? "star" : "star-outline"} 
-              size={28} 
-              color={rating >= i ? "#fbbf24" : (isMe ? 'rgba(255,255,255,0.5)' : '#cbd5e1')} 
+            <Ionicons
+              name={rating >= i ? 'star' : 'star-outline'}
+              size={26}
+              color={
+                rating >= i
+                  ? '#D97706'
+                  : isMe
+                    ? 'rgba(255,255,255,0.5)'
+                    : colors.borderStrong
+              }
             />
           </TouchableOpacity>
         ))}
@@ -154,35 +260,40 @@ const ReviewBubble = ({ item, isMe, colors, vendorId, user, productId, onSendRev
       <TextInput
         style={{
           width: '100%',
-          backgroundColor: isMe ? 'rgba(255,255,255,0.2)' : '#fff',
-          borderRadius: 6,
-          padding: 8,
-          color: isMe ? '#fff' : colors.text,
+          backgroundColor: isMe ? 'rgba(255,255,255,0.18)' : colors.surface,
+          borderRadius: 12,
+          padding: 10,
+          color: isMe ? '#FFFFFF' : colors.text,
           minHeight: 60,
           textAlignVertical: 'top',
-          marginBottom: 8,
+          marginBottom: 10,
           borderWidth: 1,
-          borderColor: isMe ? 'rgba(255,255,255,0.1)' : '#e2e8f0'
+          borderColor: isMe ? 'rgba(255,255,255,0.15)' : colors.border,
         }}
         placeholder="Escribe tu opinión aquí..."
-        placeholderTextColor={isMe ? 'rgba(255,255,255,0.5)' : '#94a3b8'}
+        placeholderTextColor={isMe ? 'rgba(255,255,255,0.6)' : colors.textMuted}
         multiline
         value={comment}
         onChangeText={setComment}
       />
 
-      <TouchableOpacity 
-        style={{ 
-          backgroundColor: rating > 0 ? colors.primary : (isMe ? 'rgba(255,255,255,0.3)' : '#cbd5e1'), 
-          paddingVertical: 8, 
-          paddingHorizontal: 12, 
-          borderRadius: 6, 
-          width: '100%' 
+      <TouchableOpacity
+        style={{
+          backgroundColor:
+            rating > 0
+              ? colors.primary
+              : isMe
+                ? 'rgba(255,255,255,0.28)'
+                : colors.border,
+          paddingVertical: 9,
+          paddingHorizontal: 14,
+          borderRadius: 50,
+          width: '100%',
         }}
         disabled={rating === 0 || submitting}
         onPress={handleSubmit}
       >
-        <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold', textAlign: 'center' }}>
+        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center' }}>
           {submitting ? 'Enviando...' : 'Enviar Reseña'}
         </Text>
       </TouchableOpacity>
@@ -194,18 +305,48 @@ const VendorChatScreen = ({ route, navigation }) => {
   const rawParams = route.params ?? {};
   const vendorId = sanitizeRouteId(rawParams.vendorId);
   const vendorName = sanitizeRouteText(rawParams.vendorName, 80) || 'Tienda en Schopy';
-  const productName = sanitizeRouteText(rawParams.productName, 100) || 'este producto';
+  const rawProductName = sanitizeRouteText(rawParams.productName, 100);
+  const productName = rawProductName || 'este producto';
   const safeProductId = sanitizeRouteId(rawParams.productId);
+  const rawVendorAvatar =
+    typeof rawParams.vendorAvatar === 'string' && rawParams.vendorAvatar.startsWith('https://')
+      ? rawParams.vendorAvatar
+      : null;
+  const vendorCity = sanitizeRouteText(rawParams.vendorCity, 40) || 'República Dominicana';
+
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const flatListRef = useRef(null);
-  
-  const user = useStore(state => state.user);
+
+  const user = useStore((state) => state.user);
+  const products = useStore((state) => state.products) || [];
   const [chatId, setChatId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
+
+  const matchedProduct = useMemo(
+    () =>
+      safeProductId ? products.find((p) => String(p.id) === String(safeProductId)) || null : null,
+    [products, safeProductId]
+  );
+
+  const showProductStrip = Boolean(
+    matchedProduct ||
+      (rawProductName && rawProductName.trim().toLowerCase() !== 'productos en general')
+  );
+
+  const displayProductName = matchedProduct?.name || productName;
+  const rawProductImg = matchedProduct
+    ? Array.isArray(matchedProduct.images)
+      ? matchedProduct.images[0]
+      : matchedProduct.image
+    : null;
+  const productImg =
+    typeof rawProductImg === 'string' && rawProductImg.startsWith('https://')
+      ? rawProductImg
+      : null;
 
   // 1. Check or Create Chat
   useEffect(() => {
@@ -217,9 +358,13 @@ const VendorChatScreen = ({ route, navigation }) => {
     const initChat = async () => {
       try {
         const chatsRef = collection(db, 'vendor_chats');
-        const q = query(chatsRef, where('vendorId', '==', vendorId), where('userId', '==', user.uid));
+        const q = query(
+          chatsRef,
+          where('vendorId', '==', vendorId),
+          where('userId', '==', user.uid)
+        );
         const snap = await getDocs(q);
-        
+
         let cId;
         if (!snap.empty) {
           cId = snap.docs[0].id;
@@ -233,7 +378,7 @@ const VendorChatScreen = ({ route, navigation }) => {
             lastMessage: '',
             updatedAt: serverTimestamp(),
             unreadAdmin: 0,
-            unreadUser: 0
+            unreadUser: 0,
           });
           cId = newChatRef.id;
         }
@@ -245,38 +390,37 @@ const VendorChatScreen = ({ route, navigation }) => {
       }
     };
     initChat();
-  }, [user, vendorId]);
+  }, [user, vendorId, productName]);
 
   // 2. Subscribe to messages
   useEffect(() => {
     if (!chatId) return;
 
     const msgRef = collection(db, `vendor_chats/${chatId}/messages`);
-    
-    // Filtramos para que los mensajes de más de 15 días desaparezcan (simulando que se borran)
     const fifteenDaysAgo = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
     const q = query(
-      msgRef, 
+      msgRef,
       where('timestamp', '>=', fifteenDaysAgo),
       orderBy('timestamp', 'asc')
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const msgs = snapshot.docs.map(d => {
+      const msgs = snapshot.docs.map((d) => {
         const data = d.data();
         return {
           id: d.id,
           ...data,
-          time: data.timestamp 
-            ? data.timestamp.toDate().toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' }) 
-            : new Date().toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })
+          time: data.timestamp
+            ? data.timestamp
+                .toDate()
+                .toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })
+            : new Date().toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' }),
         };
       });
       setMessages(msgs);
-      
-      // Mark as read when we view it
+
       const chatDoc = doc(db, `vendor_chats/${chatId}`);
-      updateDoc(chatDoc, { unreadUser: 0 }).catch(e => console.log(e));
+      updateDoc(chatDoc, { unreadUser: 0 }).catch((e) => console.log(e));
     });
 
     return () => unsubscribe();
@@ -294,7 +438,7 @@ const VendorChatScreen = ({ route, navigation }) => {
         text: trimmed,
         type: msgType,
         sender: 'user',
-        timestamp: serverTimestamp()
+        timestamp: serverTimestamp(),
       };
       if (payload) {
         msgData.payload = payload;
@@ -305,7 +449,7 @@ const VendorChatScreen = ({ route, navigation }) => {
       await updateDoc(chatDoc, {
         lastMessage: trimmed,
         updatedAt: serverTimestamp(),
-        unreadAdmin: increment(1)
+        unreadAdmin: increment(1),
       });
     } catch (err) {
       console.error('Error sending msg:', err);
@@ -313,94 +457,151 @@ const VendorChatScreen = ({ route, navigation }) => {
   };
 
   useEffect(() => {
-    setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+    if (messages.length > 0) {
+      const timer = setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
   }, [messages]);
 
   const renderMessage = ({ item }) => {
     const isMe = item.sender === 'user';
     return (
-      <View style={[styles.msgRow, isMe ? styles.msgRowMe : styles.msgRowVendor]}>
-        {!isMe && (
-          <View style={styles.vendorAvatar}>
-            <Ionicons name="storefront" size={14} color={colors.primary} />
-          </View>
-        )}
+      <View style={[styles.msgGroup, isMe ? styles.msgGroupMe : styles.msgGroupVendor]}>
         <View style={[styles.bubble, isMe ? styles.bubbleMe : styles.bubbleVendor]}>
           {item.type === 'coupon' && (
-            <CouponBubble 
-              item={item} 
-              isMe={isMe} 
-              colors={colors} 
-              user={user} 
+            <CouponBubble
+              item={item}
+              isMe={isMe}
+              colors={colors}
+              user={user}
               onSendAction={sendMessage}
             />
           )}
-          
+
           {item.type === 'review' && (
-            <ReviewBubble 
-              item={item} 
-              isMe={isMe} 
-              colors={colors} 
-              vendorId={vendorId} 
-              user={user} 
-              productId={safeProductId} 
+            <ReviewBubble
+              item={item}
+              isMe={isMe}
+              colors={colors}
+              vendorId={vendorId}
+              productId={safeProductId}
               onSendReview={sendMessage}
             />
           )}
 
-          {(!item.type || item.type === 'text') && (
+          {(!item.type || item.type === 'text' || item.type === 'review_result') && (
             <Text style={[styles.bubbleText, isMe && styles.bubbleTextMe]}>{item.text}</Text>
           )}
-          <Text style={[styles.bubbleTime, isMe && styles.bubbleTimeMe]}>{item.time}</Text>
         </View>
+        <Text style={styles.bubbleTime}>
+          {isMe ? `${item.time} · Enviado` : item.time}
+        </Text>
       </View>
     );
   };
 
   return (
-    <View style={[styles.safe, { paddingBottom: insets.bottom }]}>
+    <View style={styles.safe}>
       {/* HEADER */}
       <SafeAreaView edges={['top']} style={styles.headerSafe}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
-          </TouchableOpacity>
+          <View style={styles.headerLeft}>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              accessibilityLabel="Volver a la tienda"
+              activeOpacity={0.8}
+            >
+              <Ionicons name="arrow-back" size={20} color={colors.text} />
+            </TouchableOpacity>
 
-          <View style={styles.vendorInfo}>
-            <View style={styles.headerAvatar}>
-              <Ionicons name="storefront" size={20} color={colors.primary} />
-            </View>
-            <View>
-              <View style={styles.nameRow}>
-                <Text style={styles.vendorName} numberOfLines={1}>{vendorName}</Text>
-                <Ionicons name="checkmark-circle" size={14} color="#008CFF" />
+            {rawVendorAvatar ? (
+              <Image
+                source={{ uri: rawVendorAvatar }}
+                alt={vendorName}
+                accessibilityLabel={vendorName}
+                style={styles.headerAvatarImg}
+                accessible={true}
+                accessibilityRole="image"
+              />
+            ) : (
+              <View style={styles.headerAvatar}>
+                <Ionicons name="storefront" size={18} color={colors.primary} />
               </View>
-              <Text style={styles.onlineText}>● En línea ahora</Text>
+            )}
+
+            <View style={styles.vendorTitleWrap}>
+              <Text style={styles.vendorName} numberOfLines={1}>
+                {vendorName}
+              </Text>
+              <Text style={styles.vendorSub} numberOfLines={1}>
+                Tienda verificada · {vendorCity}
+              </Text>
             </View>
           </View>
 
-          <TouchableOpacity style={styles.backBtn}>
-            <Ionicons name="call-outline" size={22} color={colors.text} />
-          </TouchableOpacity>
+          <View style={styles.onlinePill}>
+            <Text style={styles.onlinePillText}>En línea</Text>
+          </View>
         </View>
       </SafeAreaView>
 
-      {/* PRODUCT CONTEXT CHIP */}
-      <View style={styles.productChip}>
-        <Ionicons name="cube-outline" size={12} color={colors.primary} />
-        <Text style={styles.productChipText} numberOfLines={1}>
-          Consultando: {productName}
-        </Text>
-      </View>
+      {/* PRODUCT CONTEXT STRIP */}
+      {showProductStrip && (
+        <View style={styles.productStrip}>
+          <View style={styles.productStripLeft}>
+            {productImg ? (
+              <Image
+                source={{ uri: productImg }}
+                alt={displayProductName}
+                accessibilityLabel={displayProductName}
+                style={styles.productThumb}
+                accessible={true}
+                accessibilityRole="image"
+              />
+            ) : (
+              <View style={styles.productThumbPlaceholder}>
+                <Ionicons name="cube-outline" size={18} color={colors.primary} />
+              </View>
+            )}
+            <View style={styles.productMeta}>
+              <Text style={styles.productName} numberOfLines={1}>
+                {displayProductName}
+              </Text>
+              <Text style={styles.productSub} numberOfLines={1}>
+                {matchedProduct?.price != null
+                  ? `RD$ ${Number(matchedProduct.price).toLocaleString('en-US', {
+                      maximumFractionDigits: 0,
+                    })} · Envío RD`
+                  : 'Producto consultado'}
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.productViewBtn}
+            onPress={() =>
+              matchedProduct
+                ? navigation.navigate('Detail', { product: matchedProduct })
+                : navigation.goBack()
+            }
+            activeOpacity={0.85}
+          >
+            <Text style={styles.productViewText}>Ver</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
-        {/* MESSAGES */}
+        {/* CHAT THREAD */}
         {loading ? (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <View style={styles.centerBox}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
         ) : (
@@ -411,207 +612,307 @@ const VendorChatScreen = ({ route, navigation }) => {
             renderItem={renderMessage}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              messages.length > 0 ? (
+                <View style={styles.datePill}>
+                  <Text style={styles.datePillText}>Hoy · Chat con la tienda</Text>
+                </View>
+              ) : null
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyBox}>
+                <View style={styles.emptyIcon}>
+                  <Ionicons name="chatbubbles-outline" size={28} color={colors.textMuted} />
+                </View>
+                <Text style={styles.emptyTitle}>
+                  {user?.uid ? 'Inicia la conversación' : 'Inicia sesión para chatear'}
+                </Text>
+                <Text style={styles.emptySub}>
+                  {user?.uid
+                    ? 'Envía una pregunta o elige una respuesta rápida para escribir a esta tienda.'
+                    : 'Necesitas tu cuenta activa para enviar mensajes a la tienda.'}
+                </Text>
+              </View>
+            }
           />
         )}
 
-        {/* QUICK REPLIES */}
-        <View style={styles.quickRow}>
+        {/* BOTTOM COMPOSER DOCK */}
+        <View style={[styles.composerDock, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <FlatList
             data={QUICK_REPLIES}
-            keyExtractor={(q) => q}
+            keyExtractor={(item) => item.label}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.quickList}
             renderItem={({ item }) => (
-              <TouchableOpacity style={styles.quickChip} onPress={() => sendMessage(item)}>
-                <Text style={styles.quickChipText}>{item}</Text>
+              <TouchableOpacity
+                style={styles.quickChip}
+                onPress={() => sendMessage(item.text)}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.quickChipText}>{item.label}</Text>
               </TouchableOpacity>
             )}
           />
-        </View>
 
-        {/* INPUT BAR */}
-        <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <TouchableOpacity style={styles.attachBtn}>
-            <Ionicons name="attach" size={22} color={colors.textMuted} />
-          </TouchableOpacity>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={styles.input}
+              value={text}
+              onChangeText={setText}
+              placeholder="Escribe tu pregunta a la tienda..."
+              placeholderTextColor={colors.textMuted}
+              multiline
+              maxLength={500}
+              returnKeyType="default"
+              accessibilityLabel="Escribe un mensaje para la tienda"
+            />
 
-          <TextInput
-            style={styles.input}
-            value={text}
-            onChangeText={setText}
-            placeholder="Escribe un mensaje..."
-            placeholderTextColor={colors.textMuted}
-            multiline
-            maxLength={500}
-            returnKeyType="default"
-          />
-
-          <TouchableOpacity
-            style={[styles.sendBtn, text.trim() && styles.sendBtnActive]}
-            onPress={() => sendMessage()}
-            disabled={!text.trim()}
-          >
-            <Ionicons name="send" size={18} color={text.trim() ? '#fff' : colors.textMuted} />
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.sendBtn, Boolean(text.trim() && chatId) && styles.sendBtnActive]}
+              onPress={() => sendMessage()}
+              disabled={!text.trim() || !chatId}
+              accessibilityRole="button"
+              accessibilityLabel="Enviar mensaje"
+              activeOpacity={0.85}
+            >
+              <Ionicons name="send" size={19} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </View>
   );
 };
 
-const getStyles = (colors) => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  headerSafe: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 56,
-    paddingHorizontal: 4,
-  },
-  backBtn: {
-    width: 44, height: 56,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  vendorInfo: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginLeft: 4,
-  },
-  headerAvatar: {
-    width: 38, height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center', justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.primary,
-  },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  vendorName: { fontSize: 15, fontWeight: '800', color: colors.text, maxWidth: 180 },
-  onlineText: { fontSize: 11, color: colors.success, fontWeight: '600', marginTop: 1 },
+const getStyles = (colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    headerSafe: {
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+    },
+    headerLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minWidth: 0,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerAvatarImg: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceDim,
+    },
+    headerAvatar: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.primaryLight,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    vendorTitleWrap: { flex: 1, minWidth: 0 },
+    vendorName: { fontSize: 16, fontWeight: '800', color: colors.text },
+    vendorSub: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
+    onlinePill: {
+      borderRadius: 50,
+      backgroundColor: colors.successSoft,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    onlinePillText: { fontSize: 11, fontWeight: '700', color: colors.success },
 
-  productChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primarySoft,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.primaryEdge,
-  },
-  productChipText: {
-    fontSize: 11,
-    color: colors.primary,
-    fontWeight: '700',
-    flex: 1,
-  },
+    productStrip: {
+      marginHorizontal: 20,
+      marginTop: 12,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    productStripLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minWidth: 0,
+    },
+    productThumb: {
+      width: 40,
+      height: 40,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      backgroundColor: colors.surfaceDim,
+    },
+    productThumbPlaceholder: {
+      width: 40,
+      height: 40,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    productMeta: { flex: 1, minWidth: 0 },
+    productName: { fontSize: 13, fontWeight: '700', color: colors.text },
+    productSub: {
+      fontSize: 12,
+      color: colors.primary,
+      marginTop: 2,
+      fontVariant: ['tabular-nums'],
+    },
+    productViewBtn: {
+      borderRadius: 50,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    productViewText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
 
-  listContent: { padding: 16, paddingBottom: 8, gap: 12 },
+    centerBox: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    listContent: {
+      paddingHorizontal: 20,
+      paddingVertical: 16,
+      gap: 14,
+      flexGrow: 1,
+    },
+    datePill: {
+      alignSelf: 'center',
+      borderRadius: 50,
+      backgroundColor: colors.surfaceDim,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      marginBottom: 4,
+    },
+    datePillText: { fontSize: 11, fontWeight: '600', color: colors.textMuted },
 
-  msgRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  msgRowMe: { justifyContent: 'flex-end' },
-  msgRowVendor: { justifyContent: 'flex-start' },
+    msgGroup: { maxWidth: '85%' },
+    msgGroupMe: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+    msgGroupVendor: { alignSelf: 'flex-start', alignItems: 'flex-start' },
+    bubble: {
+      borderRadius: 24,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    bubbleVendor: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    bubbleMe: {
+      backgroundColor: colors.primary,
+    },
+    bubbleText: { fontSize: 14, color: colors.text, lineHeight: 20 },
+    bubbleTextMe: { color: '#FFFFFF' },
+    bubbleTime: {
+      fontSize: 11,
+      color: colors.textMuted,
+      marginTop: 4,
+      paddingHorizontal: 4,
+      fontVariant: ['tabular-nums'],
+    },
 
-  vendorAvatar: {
-    width: 28, height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.primaryEdge,
-  },
+    emptyBox: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 48,
+      paddingHorizontal: 20,
+      gap: 10,
+    },
+    emptyIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: colors.surfaceDim,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.text, textAlign: 'center' },
+    emptySub: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      lineHeight: 19,
+    },
 
-  bubble: {
-    maxWidth: '75%',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  bubbleVendor: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderBottomLeftRadius: 4,
-  },
-  bubbleMe: {
-    backgroundColor: colors.primary,
-    borderBottomRightRadius: 4,
-  },
-  bubbleText: { fontSize: 14, color: colors.text, lineHeight: 20 },
-  bubbleTextMe: { color: '#fff' },
-  bubbleTime: { fontSize: 10, color: colors.textMuted, marginTop: 4, textAlign: 'right' },
-  bubbleTimeMe: { color: 'rgba(255,255,255,0.7)' },
-
-  typingRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 4 },
-  typingBubble: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    borderBottomLeftRadius: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  typingDots: { flexDirection: 'row', gap: 4, alignItems: 'center' },
-  typingDot: {
-    width: 7, height: 7,
-    borderRadius: 3.5,
-    backgroundColor: colors.textMuted,
-  },
-
-  quickRow: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  quickList: { paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
-  quickChip: {
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryEdge,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 50,
-  },
-  quickChipText: { fontSize: 12, color: colors.primary, fontWeight: '700' },
-
-  inputBar: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingHorizontal: 8,
-    paddingTop: 10,
-    gap: 8,
-  },
-  attachBtn: {
-    width: 38, height: 38,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  input: {
-    flex: 1,
-    backgroundColor: colors.background,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    fontSize: 14,
-    color: colors.text,
-    maxHeight: 100,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  sendBtn: {
-    width: 38, height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.border,
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 1,
-  },
-  sendBtnActive: { backgroundColor: colors.primary },
-});
+    composerDock: {
+      backgroundColor: colors.surface,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+      paddingHorizontal: 20,
+      paddingTop: 10,
+      gap: 10,
+    },
+    quickList: { gap: 8 },
+    quickChip: {
+      borderRadius: 50,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+    },
+    quickChipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+    inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+    input: {
+      flex: 1,
+      minHeight: 44,
+      maxHeight: 100,
+      borderRadius: 50,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      fontSize: 14,
+      color: colors.text,
+    },
+    sendBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sendBtnActive: { backgroundColor: colors.primary },
+  });
 
 export default VendorChatScreen;

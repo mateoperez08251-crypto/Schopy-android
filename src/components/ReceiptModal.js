@@ -9,11 +9,11 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { escapeHtml } from '../utils/validators';
 
-const PRIMARY = '#FF2D55'; // AliExpress/Schopy red accent for receipt
-const DARK    = '#1A1A1A';
-const GRAY    = '#555';
-const BORDER  = '#F0F0F0';
-const BG      = '#F5F5F5';
+const PRIMARY = '#B85021';
+const DARK    = '#262629';
+const GRAY    = '#6E6E76';
+const BORDER  = '#F2F3F6';
+const BG      = '#F6F7F9';
 
 /* ── helpers ── */
 const USD_TO_DOP = 59.0;
@@ -142,18 +142,9 @@ const ReceiptModal = ({ visible, onClose, order }) => {
             {/* ══════════ RECEIPT PAPER ══════════ */}
             <View style={s.paper}>
 
-              {/* ── Brand Header ── */}
+              {/* ── Brand Header (sin logo) ── */}
               <View style={s.head}>
-                <Image
-                  source={require('../../assets/icon.png')}
-                  style={s.logo}
-                  resizeMode="cover"
-                  accessible={true}
-                  accessibilityRole="image"
-                  accessibilityLabel="Logotipo de Schopy"
-                  alt="Logotipo de Schopy"
-                />
-                <Text style={s.brand}>Schopy</Text>
+                <Text style={s.brand}>Schopy Marketplace RD</Text>
               </View>
 
               <View style={s.divider} />

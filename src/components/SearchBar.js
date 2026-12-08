@@ -10,9 +10,10 @@ const DEBOUNCE_MS = 300;
 const SearchBar = React.memo(({
   value,
   onChangeText,
-  placeholder = 'Buscar productos..',
+  placeholder = 'Buscar tenis, perfumes, hogar...',
   onFilterPress,
   activeFilterCount = 0,
+  showFilterButton = true,
   maxLength = 80,
   onFocus,
   onBlur,
@@ -37,13 +38,17 @@ const SearchBar = React.memo(({
 
   // ── SMART PLACEHOLDER LOGIC ──
   const [currentPlaceholder, setCurrentPlaceholder] = useState(placeholder);
-  const slideAnim = useRef(new Animated.Value(150)).current; // Start from right
+  const slideAnim = useRef(new Animated.Value(dynamicPlaceholder ? 150 : 0)).current; // Start from right when animated
   const products = useStore((s) => s.products || []);
   const searchHistory = useStore((s) => s.searchHistory || []);
   const userInterests = useStore((s) => s.userInterests || {});
 
   useEffect(() => {
-    if (!dynamicPlaceholder || products.length === 0) return;
+    if (!dynamicPlaceholder || products.length === 0) {
+      setCurrentPlaceholder(placeholder);
+      slideAnim.setValue(0);
+      return;
+    }
 
     let suggestions = [];
 
@@ -83,7 +88,7 @@ const SearchBar = React.memo(({
     // Cambiar placeholder cada 3.5 segundos
     let idx = 0;
     setCurrentPlaceholder(suggestions[0]);
-    
+
     // Animar el primero
     Animated.spring(slideAnim, {
       toValue: 0,
@@ -94,13 +99,13 @@ const SearchBar = React.memo(({
 
     const interval = setInterval(() => {
       idx = (idx + 1) % suggestions.length;
-      
+
       // Reiniciar posición a la derecha
       slideAnim.setValue(150);
-      
+
       // Cambiar texto
       setCurrentPlaceholder(suggestions[idx]);
-      
+
       // Lanzar animación de "choque" fluido y lento
       Animated.spring(slideAnim, {
         toValue: 0,
@@ -139,13 +144,11 @@ const SearchBar = React.memo(({
           <Ionicons name="camera-outline" size={20} color={colors.text} />
         </TouchableOpacity>
       )}
-      <TouchableOpacity 
-        style={styles.input} 
-        activeOpacity={onPress ? 0.7 : 1} 
+      <TouchableOpacity
+        style={styles.input}
+        activeOpacity={onPress ? 0.7 : 1}
         onPress={onPress}
       >
-        <Ionicons name="search" size={18} color={colors.textMuted} />
-        
         {/* Animated Custom Placeholder */}
         {!internalValue && (
           <View style={styles.placeholderContainer} pointerEvents="none">
@@ -175,23 +178,27 @@ const SearchBar = React.memo(({
             editable={!onPress}
           />
         </View>
+
+        <Ionicons name="search" size={20} color={colors.textSecondary} />
       </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.filterBtn, hasFilters && styles.filterBtnActive]}
-        onPress={onFilterPress}
-        activeOpacity={0.7}
-      >
-        <Ionicons
-          name="options-outline"
-          size={20}
-          color={hasFilters ? '#fff' : colors.text}
-        />
-        {hasFilters && (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{activeFilterCount}</Text>
-          </View>
-        )}
-      </TouchableOpacity>
+      {showFilterButton && (
+        <TouchableOpacity
+          style={[styles.filterBtn, hasFilters && styles.filterBtnActive]}
+          onPress={onFilterPress}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name="options-outline"
+            size={20}
+            color={hasFilters ? '#fff' : colors.text}
+          />
+          {hasFilters && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{activeFilterCount}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      )}
     </View>
   );
 });
@@ -227,8 +234,8 @@ const getStyles = (colors) =>
     text: { flex: 1, color: colors.text, fontSize: 14, padding: 0, zIndex: 2 },
     placeholderContainer: {
       position: 'absolute',
-      left: spacing.md + 18 + spacing.sm, // padding + icon + gap
-      right: spacing.md,
+      left: spacing.md,
+      right: spacing.md + 20 + spacing.sm,
       top: 0,
       bottom: 0,
       justifyContent: 'center',

@@ -10,7 +10,8 @@ let _productsInFlight = null;
 let _categoriesInFlight = null;
 
 function mapSupabaseProduct(p) {
-  const rawImg = safeUrl(p.image_url || p.image || '');
+  const firstArrayImg = Array.isArray(p.images) ? p.images.find((u) => safeUrl(u)) : '';
+  const rawImg = safeUrl(p.image_url || p.image || firstArrayImg || '');
   const imgUrl = rawImg ? optimizeImageUrl(rawImg, { width: 600, quality: 80 }) : '';
   return {
     id: p.id,
@@ -73,7 +74,9 @@ export const createProductsSlice = (set, get) => ({
           .range(from, to);
 
         if (error) {
-          console.error('Error fetching products:', error);
+          if (typeof __DEV__ !== 'undefined' && __DEV__) {
+            console.warn('Error fetching products:', error?.message || error);
+          }
           set({ productsLoaded: true, loadingMoreProducts: false });
           return;
         }
@@ -105,6 +108,11 @@ export const createProductsSlice = (set, get) => ({
         if (typeof get()._applyWishlist === 'function') {
           get()._applyWishlist();
         }
+      } catch (err) {
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.warn('Error fetching products:', err?.message || err);
+        }
+        set({ productsLoaded: true, loadingMoreProducts: false });
       } finally {
         _productsInFlight = null;
       }

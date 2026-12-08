@@ -31,6 +31,7 @@ export const useStore = create(
         wishlistIds: state.wishlistIds,
         followedStores: state.followedStores,
         recentlyViewed: state.recentlyViewed,
+        recentlyViewedAt: state.recentlyViewedAt,
         searchHistory: state.searchHistory,
         userInterests: state.userInterests,
         language: state.language,

@@ -25,6 +25,7 @@ export const createUserSlice = (set, get) => ({
   notificationsUnsub: null,
   activeOrder: null,
   recentlyViewed: [],
+  recentlyViewedAt: {},
   wishlistIds: [],
   followedStores: [],
   searchHistory: [],
@@ -112,7 +113,7 @@ export const createUserSlice = (set, get) => ({
         const hasUnread = items.some((n) => !n.read);
         set({ appNotifications: items, hasUnreadNotifications: hasUnread });
       },
-      () => {}
+      () => { }
     );
 
     set({ notificationsUnsub: unsub });
@@ -271,9 +272,22 @@ export const createUserSlice = (set, get) => ({
     if (typeof get().trackView === 'function') {
       get().trackView(id);
     }
-    set((s) => ({
-      recentlyViewed: [id, ...s.recentlyViewed.filter((x) => x !== id)].slice(0, 8),
-    }));
+    set((s) => {
+      const nextIds = [id, ...s.recentlyViewed.filter((x) => x !== id)].slice(0, 12);
+      const prevAt = s.recentlyViewedAt || {};
+      const nextAt = {};
+      nextIds.forEach((pid) => {
+        if (pid === id) {
+          nextAt[pid] = Date.now();
+        } else if (prevAt[pid] != null) {
+          nextAt[pid] = prevAt[pid];
+        }
+      });
+      return {
+        recentlyViewed: nextIds,
+        recentlyViewedAt: nextAt,
+      };
+    });
   },
 
   trackSearch: (queryStr) => {
@@ -322,6 +336,7 @@ export const createUserSlice = (set, get) => ({
     set({
       searchHistory: [],
       recentlyViewed: [],
+      recentlyViewedAt: {},
       userInterests: {},
     });
   },
@@ -408,8 +423,8 @@ export const createUserSlice = (set, get) => ({
       );
       const nextStores = has
         ? stores.filter((x) =>
-            typeof x === 'string' ? x !== storeObj.id : x.id !== storeObj.id
-          )
+          typeof x === 'string' ? x !== storeObj.id : x.id !== storeObj.id
+        )
         : [...stores, { id: storeObj.id, name: storeObj.name }];
       return { followedStores: nextStores };
     }),

@@ -148,153 +148,182 @@ const LoginScreen = ({ navigation }) => {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <View style={styles.logoWrap}>
-              <Image
-                source={require('../../assets/icon.png')}
-                style={styles.logo}
-                accessible={true}
-                accessibilityRole="image"
-                accessibilityLabel="Logotipo de Schopy"
-                alt="Logotipo de Schopy"
-              />
-            </View>
             <Text style={styles.brand}>Schopy</Text>
-            <Text style={styles.title}>¡Hola de nuevo!</Text>
-            <Text style={styles.subtitle}>
-              Inicia sesión para tus entregas rápidas en La Vega
-            </Text>
+            <View style={styles.headerTextGroup}>
+              <Text style={styles.title}>Inicia sesión en tu cuenta</Text>
+              <Text style={styles.subtitle}>
+                Sigue tus pedidos, guarda favoritos y aprovecha ofertas en RD.
+              </Text>
+            </View>
           </View>
 
-          <View style={styles.form}>
-            <View style={[styles.field, emailError ? styles.fieldError : null]}>
-              <Ionicons name="mail-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                value={email}
-                onChangeText={(v) => {
-                  setEmail(v);
-                  if (emailError) setEmailError('');
-                  if (formError) setFormError('');
-                }}
-                placeholder="Correo Electrónico"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                autoComplete="email"
-                maxLength={MAX_EMAIL}
-                editable={!submitting}
-              />
-            </View>
-            {emailError ? <Text style={styles.errorText}>{emailError}</Text> : null}
+          <View style={styles.sheet}>
+            <View style={styles.form}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Correo electrónico o teléfono</Text>
+                <View style={[styles.field, emailError ? styles.fieldError : null]}>
+                  <Ionicons name="mail-outline" size={20} color={colors.textMuted} />
+                  <TextInput
+                    value={email}
+                    onChangeText={(v) => {
+                      setEmail(v);
+                      if (emailError) setEmailError('');
+                      if (formError) setFormError('');
+                    }}
+                    placeholder="tu@correo.com"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    textContentType="emailAddress"
+                    autoComplete="email"
+                    maxLength={MAX_EMAIL}
+                    editable={!submitting}
+                  />
+                </View>
+                {emailError ? <Text style={styles.errorText}>{emailError}</Text> : null}
+              </View>
 
-            <View style={[styles.field, passwordError ? styles.fieldError : null]}>
-              <Ionicons name="lock-closed-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                value={password}
-                onChangeText={(v) => {
-                  setPassword(v);
-                  if (passwordError) setPasswordError('');
-                  if (formError) setFormError('');
-                }}
-                placeholder="Contraseña"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-                secureTextEntry={!showPwd}
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="password"
-                autoComplete="password"
-                maxLength={MAX_PASSWORD}
-                editable={!submitting}
-              />
-              <TouchableOpacity onPress={() => setShowPwd((v) => !v)} hitSlop={8}>
-                <Ionicons
-                  name={showPwd ? 'eye-off-outline' : 'eye-outline'}
-                  size={18}
-                  color={colors.textMuted}
-                />
+              <View style={styles.fieldGroup}>
+                <View style={styles.labelRow}>
+                  <Text style={styles.fieldLabel}>Contraseña</Text>
+                  <TouchableOpacity
+                    style={styles.forgot}
+                    hitSlop={8}
+                    onPress={() => navigation.navigate('ForgotPassword')}
+                  >
+                    <Text style={styles.forgotLabel}>¿Olvidaste tu contraseña?</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={[styles.field, passwordError ? styles.fieldError : null]}>
+                  <Ionicons name="lock-closed-outline" size={20} color={colors.textMuted} />
+                  <TextInput
+                    value={password}
+                    onChangeText={(v) => {
+                      setPassword(v);
+                      if (passwordError) setPasswordError('');
+                      if (formError) setFormError('');
+                    }}
+                    placeholder="••••••••"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                    secureTextEntry={!showPwd}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    textContentType="password"
+                    autoComplete="password"
+                    maxLength={MAX_PASSWORD}
+                    editable={!submitting}
+                  />
+                  <TouchableOpacity
+                    style={styles.eyeBtn}
+                    onPress={() => setShowPwd((v) => !v)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  >
+                    <Ionicons
+                      name={showPwd ? 'eye-off-outline' : 'eye-outline'}
+                      size={20}
+                      color={colors.textMuted}
+                    />
+                  </TouchableOpacity>
+                </View>
+                {passwordError ? (
+                  <Text style={styles.errorText}>{passwordError}</Text>
+                ) : null}
+              </View>
+
+              {formError ? (
+                <View style={styles.formErrorBox}>
+                  <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
+                  <Text style={styles.formErrorText}>{formError}</Text>
+                </View>
+              ) : null}
+
+              <TouchableOpacity
+                style={[styles.loginBtn, submitting && styles.loginBtnDisabled]}
+                activeOpacity={0.85}
+                onPress={handleLogin}
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.loginLabel}>Iniciar sesión</Text>
+                )}
               </TouchableOpacity>
             </View>
-            {passwordError ? (
-              <Text style={styles.errorText}>{passwordError}</Text>
-            ) : null}
-
-            {formError ? (
-              <View style={styles.formErrorBox}>
-                <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
-                <Text style={styles.formErrorText}>{formError}</Text>
-              </View>
-            ) : null}
-
-            <TouchableOpacity style={styles.forgot} hitSlop={8} onPress={() => navigation.navigate('ForgotPassword')}>
-              <Text style={styles.forgotLabel}>¿Olvidaste tu contraseña?</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.loginBtn, submitting && styles.loginBtnDisabled]}
-              activeOpacity={0.85}
-              onPress={handleLogin}
-              disabled={submitting}
-            >
-              {submitting ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.loginLabel}>Iniciar Sesión</Text>
-              )}
-            </TouchableOpacity>
 
             <View style={styles.divider}>
               <View style={styles.dividerLine} />
-              <Text style={styles.dividerLabel}>o inicia sesión con</Text>
+              <Text style={styles.dividerLabel}>o continúa con</Text>
               <View style={styles.dividerLine} />
             </View>
 
-            <TouchableOpacity
-              style={[
-                styles.googleBtn,
-                (googleSubmitting || submitting) && styles.googleBtnDisabled,
-              ]}
-              activeOpacity={0.85}
-              onPress={handleGooglePress}
-              disabled={googleSubmitting || submitting}
-            >
-              {googleSubmitting ? (
-                <ActivityIndicator color={colors.text} />
-              ) : (
-                <>
-                  <View style={styles.googleIconWrap}>
-                    <FontAwesome name="google" size={16} color="#4285F4" />
-                  </View>
-                  <Text style={styles.googleLabel}>Continuar con Google</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>
-              ¿No tienes cuenta?{' '}
-              <Text
-                style={styles.footerLink}
-                onPress={() => navigation.navigate('Register')}
+            <View style={styles.socialRow}>
+              <TouchableOpacity
+                style={[
+                  styles.socialBtn,
+                  (googleSubmitting || submitting) && styles.socialBtnDisabled,
+                ]}
+                activeOpacity={0.85}
+                onPress={handleGooglePress}
+                disabled={googleSubmitting || submitting}
               >
-                Regístrate aquí
+                {googleSubmitting ? (
+                  <ActivityIndicator color={colors.text} />
+                ) : (
+                  <>
+                    <FontAwesome name="google" size={18} color="#4285F4" />
+                    <Text style={styles.socialLabel}>Google</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.socialBtn, submitting && styles.socialBtnDisabled]}
+                activeOpacity={0.85}
+                onPress={() =>
+                  setFormError('El inicio de sesión con Facebook estará disponible próximamente.')
+                }
+                disabled={submitting}
+              >
+                <View style={styles.fbCircle}>
+                  <FontAwesome name="facebook" size={12} color="#FFFFFF" />
+                </View>
+                <Text style={styles.socialLabel}>Facebook</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.footer}>
+              <Text style={styles.footerText}>
+                ¿Aún no tienes cuenta?{' '}
+                <Text
+                  style={styles.footerLink}
+                  onPress={() => navigation.navigate('Register')}
+                >
+                  Regístrate gratis
+                </Text>
               </Text>
-            </Text>
-            <View style={styles.legalLinksRow}>
-              <Text style={styles.legalLinkMini} onPress={() => navigation.navigate('Terms')}>
-                Términos
-              </Text>
-              <Text style={styles.legalDot}>·</Text>
-              <Text style={styles.legalLinkMini} onPress={() => navigation.navigate('PrivacyPolicy')}>
-                Privacidad
-              </Text>
-              <Text style={styles.legalDot}>·</Text>
-              <Text style={styles.legalLinkMini} onPress={() => navigation.navigate('GuaranteePolicy')}>
-                Reembolsos
-              </Text>
+              <View style={styles.trustRow}>
+                <Ionicons name="shield-checkmark-outline" size={16} color={colors.textMuted} />
+                <Text style={styles.trustLabel}>Compra protegida en RD</Text>
+              </View>
+              <View style={styles.legalLinksRow}>
+                <Text style={styles.legalLinkMini} onPress={() => navigation.navigate('Terms')}>
+                  Términos
+                </Text>
+                <Text style={styles.legalDot}>·</Text>
+                <Text style={styles.legalLinkMini} onPress={() => navigation.navigate('PrivacyPolicy')}>
+                  Privacidad
+                </Text>
+                <Text style={styles.legalDot}>·</Text>
+                <Text style={styles.legalLinkMini} onPress={() => navigation.navigate('GuaranteePolicy')}>
+                  Reembolsos
+                </Text>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -304,130 +333,176 @@ const LoginScreen = ({ navigation }) => {
 };
 
 const getStyles = colors => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#fff' },
+  safe: { flex: 1, backgroundColor: colors.background },
   content: {
     flexGrow: 1,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.lg,
+    justifyContent: 'space-between',
+    gap: 16,
   },
-  header: { alignItems: 'center', marginBottom: spacing.xl },
-  logoWrap: {
-    width: 84,
-    height: 84,
-    borderRadius: 24,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+  header: {
+    alignItems: 'flex-start',
+    paddingHorizontal: 20,
+    paddingTop: 32,
+    paddingBottom: 8,
+    gap: 16,
   },
-  logo: { width: 64, height: 64, borderRadius: 16 },
   brand: {
-    color: colors.primary,
+    color: colors.text,
     fontSize: 22,
     fontWeight: '800',
-    letterSpacing: 0.5,
-    marginBottom: spacing.lg,
+    letterSpacing: -0.3,
   },
-  title: { color: colors.text, fontSize: 26, fontWeight: '800', marginBottom: 6 },
+  headerTextGroup: {
+    gap: 4,
+  },
+  title: {
+    color: colors.text,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
   subtitle: {
-    color: colors.textMuted,
-    fontSize: 13,
-    textAlign: 'center',
-    paddingHorizontal: spacing.md,
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  form: { gap: spacing.md },
+  sheet: {
+    flexGrow: 1,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderColor: colors.borderLight,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    gap: 24,
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 8,
+  },
+  form: { gap: 16 },
+  fieldGroup: { gap: 4 },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  fieldLabel: {
+    color: colors.text,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FAFAFA',
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 4,
+    minHeight: 48,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
     borderWidth: 1,
-    borderColor: '#EFEFEF',
-    gap: spacing.sm,
+    borderColor: colors.border,
+    gap: 10,
   },
   fieldError: { borderColor: colors.danger },
   errorText: {
     color: colors.danger,
     fontSize: 12,
-    marginTop: -spacing.sm,
-    marginLeft: spacing.md,
+    marginTop: 2,
+    marginLeft: 4,
   },
   formErrorBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: '#FFF1F1',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: colors.dangerSoft || '#FDF2F2',
     borderWidth: 1,
-    borderColor: '#FFD7D7',
+    borderColor: colors.dangerEdge || '#FFD7D7',
   },
   formErrorText: { color: colors.danger, fontSize: 13, flex: 1, fontWeight: '600' },
   loginBtnDisabled: { opacity: 0.6 },
-  input: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 12 },
-  forgot: { alignSelf: 'flex-end', marginTop: -spacing.xs },
-  forgotLabel: { color: colors.primary, fontWeight: '700', fontSize: 12.5 },
-  loginBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.pill,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginTop: spacing.sm,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  loginLabel: { color: '#fff', fontWeight: '800', fontSize: 15, letterSpacing: 0.3 },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
-  dividerLabel: { color: colors.textMuted, fontSize: 12 },
-  googleBtn: {
-    flexDirection: 'row',
+  input: { flex: 1, color: colors.text, fontSize: 14, lineHeight: 20, paddingVertical: 6 },
+  eyeBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
-    backgroundColor: '#fff',
-    borderRadius: radius.pill,
-    paddingVertical: 14,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
+    marginRight: -8,
+  },
+  forgot: {},
+  forgotLabel: { color: colors.primary, fontWeight: '600', fontSize: 12, lineHeight: 16 },
+  loginBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 50,
+    minHeight: 48,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.08,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
-  googleIconWrap: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#fff',
+  loginLabel: { color: '#FFFFFF', fontWeight: '600', fontSize: 14, lineHeight: 20 },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.borderLight },
+  dividerLabel: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
+  socialRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  socialBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 50,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  socialBtnDisabled: { opacity: 0.6 },
+  socialLabel: { color: colors.text, fontWeight: '600', fontSize: 12, lineHeight: 16 },
+  fbCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#1877F2',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  googleBtnDisabled: { opacity: 0.6 },
-  googleLabel: { color: colors.text, fontWeight: '700', fontSize: 14 },
-  footer: { alignItems: 'center', marginTop: spacing.xl, paddingTop: spacing.lg, gap: 10 },
-  footerText: { color: colors.textMuted, fontSize: 13 },
-  footerLink: { color: colors.primary, fontWeight: '800' },
-  legalLinksRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  legalLinkMini: { color: colors.primary, fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' },
+  footer: { alignItems: 'center', gap: 12, paddingTop: 4 },
+  footerText: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  footerLink: { color: colors.primary, fontWeight: '600' },
+  trustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingTop: 4,
+  },
+  trustLabel: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
+  legalLinksRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  legalLinkMini: { color: colors.primary, fontSize: 12, fontWeight: '600', textDecorationLine: 'underline' },
   legalDot: { color: colors.textMuted, fontSize: 12 },
 });
 

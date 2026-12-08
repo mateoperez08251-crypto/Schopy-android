@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,698 +10,903 @@ import {
   Alert,
   Share,
 } from 'react-native';
-import { safeOpenExternalUrl } from '../utils/safeLinking';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from "../theme/ThemeProvider";
-import { spacing, radius } from '../theme/spacing';
+import { safeOpenExternalUrl } from '../utils/safeLinking';
+import { useTheme } from '../theme/ThemeProvider';
+import { radius } from '../theme/spacing';
 import { useStore } from '../store/useStore';
-import LogoutSheet from '../components/LogoutSheet';
+import { useToast } from '../components/Toast';
 import DataPrivacySheet from '../components/DataPrivacySheet';
 import CookiesPrivacySheet from '../components/CookiesPrivacySheet';
 
+const PAYMENT_STORAGE_KEY = 'schopy_payment_methods_v1';
+
 const LANGUAGE_LABELS = {
-  es: 'Español',
+  es: 'Español (RD)',
   en: 'English',
   fr: 'Français',
   pt: 'Português',
 };
 
-// ─── Componente fila simple ────────────────────────────────────────────────
-const SettingRow = (
-  { icon, label, sub, value, onPress, danger, iconColor, iconBg, isLast, rightElement }
-) => {
-  const {
-    colors: colors
-  } = useTheme();
-  const rowStyles = getRowStyles(colors);
-
-  return (
-    <TouchableOpacity
-      style={[rowStyles.row, !isLast && rowStyles.rowSep]}
-      onPress={onPress}
-      activeOpacity={0.7}
-      disabled={!onPress}
-    >
-      <View style={[rowStyles.rowIcon, iconBg ? { backgroundColor: iconBg } : null]}>
-        <Ionicons
-          name={icon}
-          size={18}
-          color={iconColor || (danger ? colors.dangerStrong : colors.text)}
-        />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[rowStyles.rowLabel, danger && { color: colors.dangerStrong }]}>{label}</Text>
-        {sub ? <Text style={rowStyles.rowSub}>{sub}</Text> : null}
-      </View>
-      {rightElement ?? (
-        <>
-          {value ? <Text style={rowStyles.rowValue}>{value}</Text> : null}
-          {onPress && <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />}
-        </>
-      )}
-    </TouchableOpacity>
-  );
-};
-
-const getRowStyles = colors => StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 13,
-    gap: spacing.md,
-  },
-  rowSep: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  rowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowLabel: { color: colors.text, fontWeight: '600', fontSize: 14 },
-  rowSub: { color: colors.textMuted, fontSize: 12, marginTop: 1 },
-  rowValue: { color: colors.textMuted, fontSize: 13, fontWeight: '500', marginRight: 4 },
-});
-
-// ─── Changelog ────────────────────────────────────────────────────────────
-const CHANGELOG = [
-  { version: '1.2.0', date: '28 abr 2025', notes: 'Detalle de pedido con rastreo, PDF y artículos recomendados.' },
-  { version: '1.1.0', date: '20 abr 2025', notes: 'Modo oscuro, privacidad de datos y nuevas opciones de configuración.' },
-  { version: '1.0.0', date: '10 abr 2025', notes: 'Lanzamiento inicial de Schopy.' },
-];
-
-const ChangelogModal = ({ visible, onClose }) => {
-  const {
-    colors: colors
-  } = useTheme();
-  const clStyles = getClStyles(colors);
-
+const DeleteAccountSheet = ({ visible, onClose, onConfirm, colors }) => {
+  const styles = useMemo(() => getDeleteStyles(colors), [colors]);
   if (!visible) return null;
+
   return (
-    <View style={clStyles.overlay}>
-      <View style={clStyles.sheet}>
-        <View style={clStyles.header}>
-          <Text style={clStyles.title}>Novedades de la app</Text>
-          <TouchableOpacity onPress={onClose} style={clStyles.closeBtn}>
-            <Ionicons name="close" size={20} color={colors.text} />
-          </TouchableOpacity>
+    <View style={styles.overlay}>
+      <View style={styles.sheet}>
+        <View style={styles.iconBox}>
+          <Ionicons name="warning-outline" size={30} color={colors.dangerStrong} />
         </View>
-        {CHANGELOG.map((item, i) => {
-          return (
-            <View key={item.version} style={[clStyles.item, i < CHANGELOG.length - 1 && clStyles.itemSep]}>
-              <View style={clStyles.itemHeader}>
-                <View style={clStyles.vPill}>
-                  <Text style={clStyles.vPillText}>v{item.version}</Text>
-                </View>
-                <Text style={clStyles.date}>{item.date}</Text>
-              </View>
-              <Text style={clStyles.notes}>{item.notes}</Text>
-            </View>
-          );
-        })}
-      </View>
-    </View>
-  );
-};
-
-const getClStyles = colors => StyleSheet.create({
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-    zIndex: 999,
-  },
-  sheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 36,
-  },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  title: { fontWeight: '700', fontSize: 16, color: colors.text },
-  closeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  item: { paddingVertical: 12 },
-  itemSep: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  vPill: { backgroundColor: colors.primarySoft, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
-  vPillText: { color: colors.primary, fontWeight: '700', fontSize: 11 },
-  date: { color: colors.textMuted, fontSize: 12 },
-  notes: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
-});
-
-// ─── Delete Account Confirmation ──────────────────────────────────────────
-const DeleteAccountSheet = ({ visible, onClose, onConfirm }) => {
-  const {
-    colors: colors
-  } = useTheme();
-  const daStyles = getDaStyles(colors);
-
-  if (!visible) return null;
-  return (
-    <View style={daStyles.overlay}>
-      <View style={daStyles.sheet}>
-        <View style={daStyles.iconBox}>
-          <Ionicons name="warning-outline" size={32} color={colors.dangerStrong} />
-        </View>
-        <Text style={daStyles.title}>Eliminar cuenta</Text>
-        <Text style={daStyles.body}>
-          Esta acción es irreversible. Se eliminarán todos tus datos, pedidos, direcciones y preferencias permanentemente.
+        <Text style={styles.title}>Eliminar mi cuenta</Text>
+        <Text style={styles.body}>
+          Esta acción es irreversible. Se eliminarán permanentemente tus datos, pedidos, direcciones y preferencias.
         </Text>
-        <TouchableOpacity style={daStyles.dangerBtn} onPress={onConfirm} activeOpacity={0.85}>
-          <Text style={daStyles.dangerLabel}>Sí, eliminar mi cuenta</Text>
+        <TouchableOpacity style={styles.dangerBtn} onPress={onConfirm} activeOpacity={0.85}>
+          <Text style={styles.dangerLabel}>Sí, eliminar mi cuenta</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={daStyles.cancelBtn} onPress={onClose} activeOpacity={0.7}>
-          <Text style={daStyles.cancelLabel}>Cancelar</Text>
+        <TouchableOpacity style={styles.cancelBtn} onPress={onClose} activeOpacity={0.8}>
+          <Text style={styles.cancelLabel}>Cancelar</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 };
 
-const getDaStyles = colors => StyleSheet.create({
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-    zIndex: 999,
-  },
-  sheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-    paddingBottom: 36,
-    alignItems: 'center',
-  },
-  iconBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.dangerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  title: { fontWeight: '800', fontSize: 18, color: colors.text, marginBottom: 8 },
-  body: { textAlign: 'center', fontSize: 14, color: colors.textMuted, lineHeight: 20, marginBottom: 24 },
-  dangerBtn: {
-    width: '100%',
-    backgroundColor: colors.dangerStrong,
-    borderRadius: radius.pill,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  dangerLabel: { color: '#fff', fontWeight: '800', fontSize: 14 },
-  cancelBtn: {
-    width: '100%',
-    backgroundColor: colors.background,
-    borderRadius: radius.pill,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  cancelLabel: { color: colors.textMuted, fontWeight: '600', fontSize: 14 },
-});
+const getDeleteStyles = (colors) =>
+  StyleSheet.create({
+    overlay: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: colors.overlay,
+      justifyContent: 'flex-end',
+      zIndex: 999,
+    },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      padding: 24,
+      paddingBottom: 36,
+      alignItems: 'center',
+    },
+    iconBox: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: colors.dangerSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 14,
+    },
+    title: { color: colors.text, fontWeight: '800', fontSize: 18, marginBottom: 8 },
+    body: {
+      textAlign: 'center',
+      fontSize: 13.5,
+      color: colors.textMuted,
+      lineHeight: 20,
+      marginBottom: 22,
+    },
+    dangerBtn: {
+      width: '100%',
+      backgroundColor: colors.dangerStrong,
+      borderRadius: radius.pill,
+      minHeight: 46,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 10,
+    },
+    dangerLabel: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+    cancelBtn: {
+      width: '100%',
+      backgroundColor: colors.surfaceDim,
+      borderRadius: radius.pill,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cancelLabel: { color: colors.text, fontWeight: '600', fontSize: 14 },
+  });
 
-// ─── Screen principal ──────────────────────────────────────────────────────
 const ConfigScreen = ({ navigation }) => {
-  const {
-    colors: colors
-  } = useTheme();
-  const styles = getStyles(colors);
-
+  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const logout = useStore((s) => s.logout);
-  const deleteAccount = useStore((s) => s.deleteAccount);
-  const exportMyData = useStore((s) => s.exportMyData);
-  const clearPersonalTrackingData = useStore((s) => s.clearPersonalTrackingData);
+  const showToast = useToast();
+
   const user = useStore((s) => s.user);
   const language = useStore((s) => s.language);
   const currency = useStore((s) => s.currency);
-  const addressesCount = useStore((s) => s.addresses.length);
-  const darkMode = useStore((s) => s.darkMode);
-  const setDarkMode = useStore((s) => s.setDarkMode);
+  const addresses = useStore((s) => s.addresses);
+  const defaultAddress = useStore((s) => s.address);
+  const notifications = useStore((s) => s.notifications);
+  const security = useStore((s) => s.security);
+  const trackingConsent = useStore((s) => s.trackingConsent);
   const cacheSize = useStore((s) => s.cacheSize);
-  const clearCache = useStore((s) => s.clearCache);
 
-  const [logoutOpen, setLogoutOpen] = useState(false);
+  const logout = useStore((s) => s.logout);
+  const deleteAccount = useStore((s) => s.deleteAccount);
+  const exportMyData = useStore((s) => s.exportMyData);
+  const setNotificationPref = useStore((s) => s.setNotificationPref);
+  const setSecurityPref = useStore((s) => s.setSecurityPref);
+  const acceptAllCookies = useStore((s) => s.acceptAllCookies);
+  const rejectOptionalCookies = useStore((s) => s.rejectOptionalCookies);
+  const clearCache = useStore((s) => s.clearCache);
+  const subscribeAddresses = useStore((s) => s.subscribeAddresses);
+  const unsubscribeAddresses = useStore((s) => s.unsubscribeAddresses);
+
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [privacyVisible, setPrivacyVisible] = useState(false);
   const [cookiesVisible, setCookiesVisible] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [paymentSummary, setPaymentSummary] = useState('Tarjetas, Toke y Azul del Popular');
+
+  const loadPaymentSummary = useCallback(() => {
+    AsyncStorage.getItem(PAYMENT_STORAGE_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const list = Array.isArray(parsed?.methods) ? parsed.methods : [];
+        const selId = parsed?.selectedId;
+        const chosen = list.find((m) => m.id === selId) || list.find((m) => m.isDefault);
+        if (chosen) {
+          const title = chosen.last4 ? `${chosen.brand} •••• ${chosen.last4}` : chosen.brand;
+          setPaymentSummary(title);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
-    if (user?.id) {
-      const { subscribeAddresses, unsubscribeAddresses } = useStore.getState();
-      subscribeAddresses();
-      return () => unsubscribeAddresses();
+    subscribeAddresses();
+    loadPaymentSummary();
+    const unsubFocus = navigation.addListener?.('focus', loadPaymentSummary);
+    return () => {
+      unsubscribeAddresses();
+      unsubFocus?.();
+    };
+  }, [subscribeAddresses, unsubscribeAddresses, loadPaymentSummary, navigation]);
+
+  const displayName = user?.displayName || user?.name || 'Tu perfil';
+  const avatarUri = user?.photoURL || user?.picture || null;
+
+  const addressSummary = useMemo(() => {
+    if (!addresses || addresses.length === 0) {
+      return 'Agrega tu dirección de entrega en RD';
     }
-  }, [user?.id]);
-  const [changelogOpen, setChangelogOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+    const primary = defaultAddress || addresses[0];
+    const head = [primary.label || 'Casa', primary.sector || primary.city]
+      .filter(Boolean)
+      .join(' · ');
+    return `${head} (${addresses.length} guardada${addresses.length === 1 ? '' : 's'})`;
+  }, [addresses, defaultAddress]);
 
-  const displayName = (user && user.name) || (user && user.email ? user.email.split('@')[0] : 'Usuario');
-  const displayEmail = (user && user.email) || '';
-  const avatarUri = (user && user.picture) || null;
-
-  const handleConfirmLogout = async () => {
+  const handleConfirmLogout = useCallback(async () => {
     if (loggingOut) return;
     setLoggingOut(true);
     try {
       await logout();
     } finally {
       setLoggingOut(false);
-      setLogoutOpen(false);
+      setLogoutConfirmOpen(false);
     }
-  };
+  }, [loggingOut, logout]);
 
-  const handleShareApp = async () => {
+  const handleClearCache = useCallback(() => {
+    Alert.alert(
+      'Limpiar caché',
+      `Se liberarán ${cacheSize} de imágenes y búsquedas en este dispositivo. ¿Continuar?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Limpiar',
+          style: 'destructive',
+          onPress: () => {
+            clearCache();
+            showToast('Caché limpiado correctamente', 'success');
+          },
+        },
+      ]
+    );
+  }, [cacheSize, clearCache, showToast]);
+
+  const handleExportData = useCallback(async () => {
+    const res = await exportMyData();
+    if (!res?.ok) {
+      Alert.alert('Error al exportar', res?.error || 'No se pudo generar tu copia de datos.');
+      return;
+    }
     try {
       await Share.share({
-        message: 'Descarga Schopy, la mejor app de compras online. https://schopy.app',
-        title: 'Schopy — Descúbrela',
+        title: 'Copia de mis datos — Schopy',
+        message: JSON.stringify(res.exportData, null, 2),
       });
-    } catch {}
-  };
+    } catch {
+      showToast('Copia de datos preparada', 'success');
+    }
+  }, [exportMyData, showToast]);
 
-  const handleRateApp = async () => {
-    // Android Play Store link validado contra esquema permitido
+  const handleRateApp = useCallback(async () => {
     const opened = await safeOpenExternalUrl('market://details?id=com.schopy.app');
     if (!opened) {
       await safeOpenExternalUrl('https://play.google.com/store/apps/details?id=com.schopy.app');
     }
-  };
+  }, []);
 
-  const handleClearCache = () => {
-    Alert.alert(
-      'Borrar caché',
-      `Se liberarán ${cacheSize} de almacenamiento temporal. ¿Continuar?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Borrar',
-          style: 'destructive',
-          onPress: () => {
-            clearCache();
-            Alert.alert('Listo', 'Caché borrado correctamente.');
-          },
-        },
-      ]
-    );
-  };
-
-  const handleDeleteAccount = async () => {
+  const handleDeleteAccount = useCallback(async () => {
     setDeleteOpen(false);
     const res = await deleteAccount();
-    if (res.ok) {
+    if (res?.ok) {
       Alert.alert('Cuenta eliminada', 'Tu cuenta y tus datos personales fueron eliminados.');
     } else {
-      Alert.alert('No se pudo eliminar', res.error || 'Vuelve a iniciar sesión e inténtalo de nuevo.');
+      Alert.alert(
+        'No se pudo eliminar',
+        res?.error || 'Vuelve a iniciar sesión e inténtalo de nuevo.'
+      );
     }
-  };
+  }, [deleteAccount]);
 
-  const handleExportData = async () => {
-    const res = await exportMyData();
-    if (!res.ok) {
-      Alert.alert('Error al exportar', res.error || 'No se pudo generar tu copia de datos.');
-      return;
-    }
-    const payloadStr = JSON.stringify(res.exportData, null, 2);
-    try {
-      await Share.share({
-        title: 'Copia de mis datos — Schopy',
-        message: payloadStr,
-      });
-    } catch {
-      Alert.alert('Copia generada', 'Tus datos se prepararon correctamente en formato JSON.');
-    }
-  };
-
-  const handleClearPersonalData = () => {
-    Alert.alert(
-      'Borrar historial y personalización',
-      'Se eliminará tu historial de búsquedas, productos vistos e intereses almacenados en este dispositivo.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Borrar datos',
-          style: 'destructive',
-          onPress: () => {
-            clearPersonalTrackingData();
-            Alert.alert('Listo', 'Tus datos de personalización fueron eliminados.');
-          },
-        },
-      ]
-    );
-  };
+  const langLabel = LANGUAGE_LABELS[language] || 'Español (RD)';
+  const currLabel = currency === 'DOP' ? 'RD$' : currency;
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
-      {/* Header */}
+      {/* Contextual Header sin logo */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.8}
+          accessibilityLabel="Volver a Mi perfil"
+        >
           <Ionicons name="arrow-back" size={20} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.title}>Configuración</Text>
-        <View style={styles.iconBtn} />
+        <View style={styles.headerTextCol}>
+          <Text style={styles.headerTitle}>Configuración</Text>
+          <Text style={styles.headerSub} numberOfLines={1}>
+            Direcciones, pagos y cuenta
+          </Text>
+        </View>
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 62 + Math.max(insets.bottom, 12) + spacing.xl }]}
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 20) + 20 },
+        ]}
       >
-        {/* Profile card */}
+        {/* 1. Perfil (solo nombre afuera; datos completos en modal) */}
         <TouchableOpacity
-          style={styles.profileCard}
+          style={styles.card}
           activeOpacity={0.85}
           onPress={() => navigation.navigate('ProfileSettings')}
         >
-          {avatarUri ? (
-            <Image
-              source={{ uri: avatarUri }}
-              style={styles.profileAvatar}
-              accessible={true}
-              accessibilityRole="image"
-              accessibilityLabel={`Foto de perfil de ${displayName}`}
-              alt={`Foto de perfil de ${displayName}`}
-            />
-          ) : (
-            <View style={[styles.profileAvatar, { backgroundColor: colors.surfaceDim || '#eee' }]} />
-          )}
-          <View style={{ flex: 1 }}>
-            <Text style={styles.profileName} numberOfLines={1}>{displayName}</Text>
-            <Text style={styles.profileEmail} numberOfLines={1}>{displayEmail}</Text>
-          </View>
-          <View style={styles.profileEditBtn}>
-            <Ionicons name="create-outline" size={16} color="#fff" />
+          <View style={styles.rowBetween}>
+            <View style={styles.rowLeft}>
+              {avatarUri ? (
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={styles.avatar44}
+                  alt={`Foto de perfil de ${displayName}`}
+                  accessibilityLabel={`Foto de perfil de ${displayName}`}
+                />
+              ) : (
+                <View style={styles.avatarCircle}>
+                  <Ionicons name="person-outline" size={21} color={colors.primary} />
+                </View>
+              )}
+              <View style={styles.textCol}>
+                <Text style={styles.cardTitle} numberOfLines={1}>
+                  {displayName}
+                </Text>
+                <Text style={styles.cardSub} numberOfLines={1}>
+                  Nombre, correo y teléfono
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </View>
         </TouchableOpacity>
 
-        {/* ── CUENTA ── */}
-        <Text style={styles.sectionLabel}>Cuenta</Text>
-        <View style={styles.list}>
-          <SettingRow
-            icon="person-outline"
-            label="Mi perfil"
-            sub="Nombre, foto y datos personales"
-            onPress={() => navigation.navigate('ProfileSettings')}
-          />
-          <SettingRow
-            icon="location-outline"
-            label="Direcciones de envío"
-            sub={`${addressesCount} guardada${addressesCount === 1 ? '' : 's'}`}
+        {/* 2. Direcciones y métodos de pago */}
+        <View style={styles.cardDivided}>
+          <TouchableOpacity
+            style={styles.rowPad}
+            activeOpacity={0.8}
             onPress={() => navigation.navigate('Addresses')}
-          />
-          <SettingRow
-            icon="receipt-outline"
-            label="Historial de compras"
-            sub="Todos tus pedidos"
-            onPress={() => navigation.navigate('Tabs', { screen: 'Orders' })}
-            isLast
-          />
+          >
+            <View style={styles.rowBetween}>
+              <View style={styles.rowLeft}>
+                <View style={[styles.circle40, { backgroundColor: colors.primarySoft }]}>
+                  <Ionicons name="location-outline" size={19} color={colors.primary} />
+                </View>
+                <View style={styles.textCol}>
+                  <Text style={styles.rowLabel}>Direcciones de entrega</Text>
+                  <Text style={styles.cardSub} numberOfLines={1}>
+                    {addressSummary}
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.rowPad}
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('PaymentMethods')}
+          >
+            <View style={styles.rowBetween}>
+              <View style={styles.rowLeft}>
+                <View style={[styles.circle40, { backgroundColor: colors.surfaceDim }]}>
+                  <Ionicons name="card-outline" size={19} color={colors.textSecondary} />
+                </View>
+                <View style={styles.textCol}>
+                  <Text style={styles.rowLabel}>Métodos de pago</Text>
+                  <Text style={styles.cardSub} numberOfLines={1}>
+                    {paymentSummary}
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </View>
+          </TouchableOpacity>
         </View>
 
-        {/* ── PREFERENCIAS ── */}
-        <Text style={styles.sectionLabel}>Preferencias</Text>
-        <View style={styles.list}>
-          <SettingRow
-            icon="notifications-outline"
-            label="Notificaciones"
-            sub="Push, correo y promociones"
-            onPress={() => navigation.navigate('NotificationsSettings')}
-          />
-          <SettingRow
-            icon="shield-checkmark-outline"
-            label="Seguridad de la cuenta"
-            sub="Contraseña, biometría y 2FA"
-            onPress={() => navigation.navigate('SecuritySettings')}
-          />
-          <SettingRow
-            icon="globe-outline"
-            label="Idioma y moneda"
-            value={`${LANGUAGE_LABELS[language] || language} · ${currency}`}
-            onPress={() => navigation.navigate('LanguageCurrency')}
-          />
-          <SettingRow
-            icon={darkMode ? 'moon' : 'sunny-outline'}
-            label="Modo oscuro"
-            sub={darkMode ? 'Activado' : 'Desactivado'}
-            iconBg={darkMode ? '#1E1E2E' : '#FFFBF0'}
-            iconColor={darkMode ? '#A78BFA' : '#F5A623'}
-            isLast
-            rightElement={
-              <Switch
-                value={darkMode}
-                onValueChange={setDarkMode}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor="#fff"
+        {/* 3. Notificaciones, Idioma y Caché */}
+        <View style={styles.cardDivided}>
+          <TouchableOpacity
+            style={styles.rowPad}
+            activeOpacity={0.8}
+            onPress={() => setNotifOpen((prev) => !prev)}
+          >
+            <View style={styles.rowBetween}>
+              <View style={styles.textCol}>
+                <Text style={styles.rowLabel}>Opciones de notificaciones</Text>
+                <Text style={styles.cardSub}>Envíos, ofertas relámpago y alertas</Text>
+              </View>
+              <Ionicons
+                name={notifOpen ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={colors.textMuted}
               />
-            }
-          />
-        </View>
+            </View>
+          </TouchableOpacity>
 
-        {/* ── PERSONALIZACIÓN ── */}
-        <Text style={styles.sectionLabel}>Personalización</Text>
-        <View style={styles.list}>
-          <SettingRow
-            icon="text-outline"
-            label="Tamaño de texto"
-            sub="Ajusta la legibilidad"
-            value="Normal"
-            onPress={() => Alert.alert('Próximamente', 'Esta función estará disponible pronto.')}
-          />
-          <SettingRow
-            icon="color-palette-outline"
-            label="Tema de la app"
-            sub="Color principal del diseño"
-            value="Naranja"
-            onPress={() => Alert.alert('Próximamente', 'Esta función estará disponible pronto.')}
-            isLast
-          />
-        </View>
+          {notifOpen && (
+            <View style={styles.drawerWrap}>
+              <View style={styles.switchRow}>
+                <Text style={styles.switchLabel}>Alertas de envíos (Caribe Express)</Text>
+                <Switch
+                  value={!!notifications?.orders}
+                  onValueChange={(v) => setNotificationPref('orders', v)}
+                  trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+              <View style={styles.switchRow}>
+                <Text style={styles.switchLabel}>Ofertas Relámpago</Text>
+                <Switch
+                  value={!!notifications?.promos}
+                  onValueChange={(v) => setNotificationPref('promos', v)}
+                  trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            </View>
+          )}
 
-        <Text style={styles.sectionLabel}>Privacidad y Datos</Text>
-        <View style={styles.list}>
-          <SettingRow
-            icon="eye-outline"
-            label="Mis datos personales y retención"
-            sub="Consulta qué guardamos y por cuánto tiempo"
-            onPress={() => setPrivacyVisible(true)}
-          />
-          <SettingRow
-            icon="document-lock-outline"
-            label="Política de Privacidad"
-            sub="Tiempos de retención y derechos ARCO"
-            onPress={() => navigation.navigate('PrivacyPolicy')}
-          />
-          <SettingRow
-            icon="shield-outline"
-            label="Política de Reembolso y Garantía"
-            sub="Devoluciones, plazos y Ley 358-05"
-            onPress={() => navigation.navigate('GuaranteePolicy')}
-          />
-          <SettingRow
-            icon="analytics-outline"
-            label="Cookies y rastreadores"
-            sub="Bloqueados por defecto · Gestionar permisos"
-            onPress={() => setCookiesVisible(true)}
-          />
-          <SettingRow
-            icon="download-outline"
-            label="Descargar copia de mis datos"
-            sub="Exportación en formato JSON"
-            onPress={handleExportData}
-          />
-          <SettingRow
-            icon="trash-outline"
-            label="Borrar historial y personalización"
-            sub="Elimina búsquedas, vistos e intereses"
-            onPress={handleClearPersonalData}
-            isLast
-          />
-        </View>
+          <View style={styles.divider} />
 
-        {/* ── APLICACIÓN ── */}
-        <Text style={styles.sectionLabel}>Aplicación</Text>
-        <View style={styles.list}>
-          <SettingRow
-            icon="star-outline"
-            label="Calificar Schopy"
-            sub="Ayúdanos con tu reseña en la tienda"
-            iconBg="#FFFBF0"
-            iconColor="#F5A623"
-            onPress={handleRateApp}
-          />
-          <SettingRow
-            icon="share-social-outline"
-            label="Compartir la app"
-            sub="Recomiéndala a tus amigos"
-            onPress={handleShareApp}
-          />
-          <SettingRow
-            icon="gift-outline"
-            label="Novedades"
-            sub="Qué hay de nuevo en esta versión"
-            value="v1.2.0"
-            onPress={() => setChangelogOpen(true)}
-          />
-          <SettingRow
-            icon="trash-bin-outline"
-            label="Borrar caché"
-            sub={`Almacenamiento temporal: ${cacheSize}`}
+          <TouchableOpacity
+            style={styles.rowPad}
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('LanguageCurrency')}
+          >
+            <View style={styles.rowBetween}>
+              <View style={styles.textCol}>
+                <Text style={styles.rowLabel}>Idioma</Text>
+                <Text style={styles.cardSub}>{`${langLabel} · Moneda ${currLabel}`}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.rowPad}
+            activeOpacity={0.8}
             onPress={handleClearCache}
-          />
-          <SettingRow
-            icon="information-circle-outline"
-            label="Acerca de Schopy"
-            value="v1.2.0"
-            onPress={() => Alert.alert('Schopy v1.2.0', 'Hecho con amor para los mejores compradores.\n© 2025 Schopy Inc.')}
-          />
-          <SettingRow
-            icon="document-text-outline"
-            label="Términos y privacidad"
-            onPress={() => navigation.navigate('Terms')}
-          />
-          <SettingRow
-            icon="help-circle-outline"
-            label="Centro de ayuda"
-            onPress={() => navigation.navigate('Support')}
-            isLast
-          />
+          >
+            <View style={styles.rowBetween}>
+              <View style={styles.textCol}>
+                <Text style={styles.rowLabel}>Limpiar caché</Text>
+                <Text style={styles.cardSub}>
+                  {`${cacheSize} en imágenes y búsquedas`}
+                </Text>
+              </View>
+              <Ionicons name="sparkles-outline" size={19} color={colors.primary} />
+            </View>
+          </TouchableOpacity>
         </View>
 
-        {/* ── ZONA PELIGROSA ── */}
-        <Text style={styles.sectionLabel}>Zona de peligro</Text>
-        <View style={styles.list}>
-          <SettingRow
-            icon="person-remove-outline"
-            label="Eliminar cuenta"
-            sub="Acción irreversible · Borra todos tus datos"
-            danger
+        {/* 4. Privacidad, Cookies y Seguridad */}
+        <View style={styles.cardDivided}>
+          <View style={styles.rowPad}>
+            <View style={styles.rowBetween}>
+              <TouchableOpacity
+                style={styles.textCol}
+                activeOpacity={0.7}
+                onPress={() => setCookiesVisible(true)}
+              >
+                <Text style={styles.rowLabel}>Cookies de análisis y publicidad</Text>
+                <Text style={styles.cardSub}>
+                  Opcional · Las cookies esenciales siguen activas
+                </Text>
+              </TouchableOpacity>
+              <Switch
+                value={!!trackingConsent?.analytics}
+                onValueChange={(v) => (v ? acceptAllCookies() : rejectOptionalCookies())}
+                trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.rowPad}>
+            <View style={styles.rowBetween}>
+              <TouchableOpacity
+                style={styles.textCol}
+                activeOpacity={0.7}
+                onPress={() => navigation.navigate('SecuritySettings')}
+              >
+                <Text style={styles.rowLabel}>Verificación en 2 pasos (2FA)</Text>
+                <Text
+                  style={[
+                    styles.cardSub,
+                    security?.twoFactor && { color: colors.success, fontWeight: '600' },
+                  ]}
+                >
+                  {security?.twoFactor ? 'Activa por SMS' : 'Desactivada · Configurar'}
+                </Text>
+              </TouchableOpacity>
+              <Switch
+                value={!!security?.twoFactor}
+                onValueChange={(v) => setSecurityPref('twoFactor', v)}
+                trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.rowPad}
+            activeOpacity={0.8}
+            onPress={handleExportData}
+          >
+            <View style={styles.rowBetween}>
+              <View style={styles.textCol}>
+                <Text style={styles.rowLabel}>Descargar mis datos personales</Text>
+                <Text style={styles.cardSub}>Copia de pedidos y consentimientos</Text>
+              </View>
+              <Ionicons name="download-outline" size={19} color={colors.textMuted} />
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        {/* 5. Información legal y Valoración */}
+        <View style={styles.cardDivided}>
+          <View style={styles.rowPad}>
+            <View style={styles.legalHeader}>
+              <Text style={styles.rowLabel}>Información legal</Text>
+              <View style={styles.versionPill}>
+                <Text style={styles.versionText}>Versión 2.4.1 (RD)</Text>
+              </View>
+            </View>
+            <Text style={styles.legalBody}>
+              Cumplimiento Ley 358-05 (Pro Consumidor) y Ley 172-13 de Protección de Datos Personales.
+            </Text>
+            <View style={styles.legalLinksRow}>
+              <TouchableOpacity
+                style={styles.legalLinkBtn}
+                onPress={() => navigation.navigate('Terms')}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.legalLinkText}>Ver Términos, Privacidad y Cookies</Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setPrivacyVisible(true)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.retentionLink}>Retención de datos</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.rowPad}
+            activeOpacity={0.8}
+            onPress={handleRateApp}
+          >
+            <View style={styles.rowBetween}>
+              <View style={styles.rowLeft}>
+                <View style={[styles.circle36, { backgroundColor: colors.warningSoft }]}>
+                  <Ionicons name="star" size={17} color={colors.gold} />
+                </View>
+                <View style={styles.textCol}>
+                  <Text style={styles.rowLabel}>Valora a Schopy</Text>
+                  <Text style={styles.cardSub}>Califica tu experiencia en la app</Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        {/* 6. Sesión y Cuenta (aislado al fondo) */}
+        <View style={styles.sessionBlock}>
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            activeOpacity={0.85}
+            onPress={() => setLogoutConfirmOpen((prev) => !prev)}
+          >
+            <Ionicons name="log-out-outline" size={18} color={colors.dangerStrong} />
+            <Text style={styles.logoutText}>Cerrar sesión</Text>
+          </TouchableOpacity>
+
+          {logoutConfirmOpen && (
+            <View style={styles.logoutConfirmBox}>
+              <Text style={styles.logoutConfirmTitle}>
+                ¿Cerrar sesión en este dispositivo?
+              </Text>
+              <View style={styles.logoutConfirmBtns}>
+                <TouchableOpacity
+                  style={styles.logoutCancelBtn}
+                  onPress={() => setLogoutConfirmOpen(false)}
+                  disabled={loggingOut}
+                >
+                  <Text style={styles.logoutCancelText}>Cancelar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.logoutYesBtn}
+                  onPress={handleConfirmLogout}
+                  disabled={loggingOut}
+                >
+                  <Text style={styles.logoutYesText}>
+                    {loggingOut ? 'Saliendo...' : 'Sí, salir'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          <TouchableOpacity
+            style={styles.deleteBtn}
+            activeOpacity={0.8}
             onPress={() => setDeleteOpen(true)}
-            isLast
-          />
+          >
+            <Ionicons name="trash-outline" size={17} color={colors.textMuted} />
+            <Text style={styles.deleteText}>Eliminar mi cuenta</Text>
+          </TouchableOpacity>
         </View>
-
-        {/* Logout */}
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          activeOpacity={0.85}
-          onPress={() => setLogoutOpen(true)}
-        >
-          <Ionicons name="log-out-outline" size={18} color={colors.dangerStrong} />
-          <Text style={styles.logoutLabel}>Cerrar sesión</Text>
-        </TouchableOpacity>
       </ScrollView>
 
-      {/* Sheets / Modals */}
-      <LogoutSheet
-        visible={logoutOpen}
-        loading={loggingOut}
-        onCancel={() => setLogoutOpen(false)}
-        onConfirm={handleConfirmLogout}
-      />
-      <ChangelogModal visible={changelogOpen} onClose={() => setChangelogOpen(false)} />
       <DeleteAccountSheet
         visible={deleteOpen}
         onClose={() => setDeleteOpen(false)}
         onConfirm={handleDeleteAccount}
+        colors={colors}
       />
       <DataPrivacySheet
         visible={privacyVisible}
         onClose={() => setPrivacyVisible(false)}
         onOpenPolicy={() => navigation.navigate('PrivacyPolicy')}
       />
-      <CookiesPrivacySheet visible={cookiesVisible} onClose={() => setCookiesVisible(false)} />
+      <CookiesPrivacySheet
+        visible={cookiesVisible}
+        onClose={() => setCookiesVisible(false)}
+      />
     </SafeAreaView>
   );
 };
 
-const getStyles = colors => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: { color: colors.text, fontWeight: '800', fontSize: 17 },
-  content: { padding: spacing.md },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.md,
-  },
-  profileAvatar: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    borderWidth: 2.5,
-    borderColor: colors.primary,
-  },
-  profileName: { color: colors.text, fontWeight: '800', fontSize: 16 },
-  profileEmail: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
-  profileEditBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionLabel: {
-    color: colors.textMuted,
-    fontWeight: '700',
-    fontSize: 11,
-    marginTop: spacing.md,
-    marginBottom: 6,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  list: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
-  logoutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: spacing.lg,
-    paddingVertical: 14,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: '#FFD7D7',
-    backgroundColor: '#FFF5F5',
-  },
-  logoutLabel: { color: colors.dangerStrong, fontWeight: '800', fontSize: 14, letterSpacing: 0.3 },
-});
+const getStyles = (colors) =>
+  StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 10,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerTextCol: {
+      flex: 1,
+    },
+    headerTitle: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: '700',
+      letterSpacing: -0.3,
+    },
+    headerSub: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginTop: 1,
+    },
+    content: {
+      paddingHorizontal: 20,
+      paddingTop: 6,
+      gap: 14,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 16,
+      shadowColor: colors.shadowSoft,
+      shadowOpacity: 1,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 1,
+    },
+    cardDivided: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      overflow: 'hidden',
+      shadowColor: colors.shadowSoft,
+      shadowOpacity: 1,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 1,
+    },
+    rowPad: {
+      padding: 16,
+      gap: 6,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: colors.borderLight,
+    },
+    rowBetween: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    rowLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    textCol: {
+      flex: 1,
+      gap: 2,
+    },
+    avatar44: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.surfaceDim,
+    },
+    avatarCircle: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    circle40: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    circle36: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cardTitle: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    rowLabel: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+    cardSub: {
+      color: colors.textMuted,
+      fontSize: 12,
+    },
+
+    drawerWrap: {
+      paddingHorizontal: 16,
+      paddingBottom: 14,
+      gap: 10,
+      backgroundColor: colors.surfaceDim,
+      paddingTop: 10,
+    },
+    switchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    switchLabel: {
+      flex: 1,
+      color: colors.textSecondary,
+      fontSize: 12.5,
+      fontWeight: '500',
+    },
+
+    legalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    versionPill: {
+      backgroundColor: colors.surfaceDim,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    versionText: {
+      color: colors.textSecondary,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    legalBody: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    legalLinksRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingTop: 4,
+      gap: 8,
+    },
+    legalLinkBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    legalLinkText: {
+      color: colors.primary,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+    retentionLink: {
+      color: colors.textMuted,
+      fontSize: 11.5,
+      textDecorationLine: 'underline',
+    },
+
+    sessionBlock: {
+      gap: 10,
+      paddingTop: 4,
+    },
+    logoutBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      minHeight: 46,
+      borderRadius: radius.pill,
+      backgroundColor: colors.dangerSoft,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    logoutText: {
+      color: colors.dangerStrong,
+      fontSize: 14.5,
+      fontWeight: '700',
+    },
+    logoutConfirmBox: {
+      backgroundColor: colors.dangerSoft,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      borderRadius: radius.md,
+      padding: 14,
+      gap: 10,
+    },
+    logoutConfirmTitle: {
+      color: colors.dangerStrong,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    logoutConfirmBtns: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    logoutCancelBtn: {
+      flex: 1,
+      minHeight: 40,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    logoutCancelText: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    logoutYesBtn: {
+      flex: 1,
+      minHeight: 40,
+      borderRadius: radius.pill,
+      backgroundColor: colors.danger,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    logoutYesText: {
+      color: '#FFFFFF',
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    deleteBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      minHeight: 42,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    deleteText: {
+      color: colors.textMuted,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+  });
 
 export default ConfigScreen;

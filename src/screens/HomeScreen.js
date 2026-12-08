@@ -1,85 +1,61 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
   RefreshControl,
-  Animated,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import SearchBar from '../components/SearchBar';
-import CategoryChipsRow from '../components/CategoryChipsRow';
-import SectionHeader from '../components/SectionHeader';
 import ProductCard from '../components/ProductCard';
-import HudLocation from '../components/HudLocation';
 import ActiveOrderBanner from '../components/ActiveOrderBanner';
-import HeroCarousel from '../components/HeroCarousel';
-import RecentlyViewedRow from '../components/RecentlyViewedRow';
-import GuaranteeBanner from '../components/GuaranteeBanner';
-import OfertasLocasHero from '../components/OfertasLocasHero';
-import FlashSalesRow from '../components/FlashSalesRow';
-import PromoBannerPair from '../components/PromoBannerPair';
-import CategoryBanner from '../components/CategoryBanner';
-import DynamicBanner from '../components/DynamicBanner';
 import HeroPromoCarousel from '../components/HeroPromoCarousel';
-import SubcategoryPills from '../components/SubcategoryPills';
-import { SkeletonProductGrid, SkeletonBanner } from '../components/Skeleton';
-import FilterModal, { DEFAULT_FILTERS, applyFilters, countActiveFilters } from '../components/FilterModal';
-import BestSellersModal from '../components/BestSellersModal';
-import NeumorphicToggle from '../components/NeumorphicToggle';
-import BouncyLoader from '../components/BouncyLoader';
+import OptimizedImage from '../components/OptimizedImage';
+import { SkeletonProductGrid } from '../components/Skeleton';
 import { useStore } from '../store/useStore';
-import { useTheme } from "../theme/ThemeProvider";
-import { spacing, layout, radius } from '../theme/spacing';
-const Haptics = { impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {}, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} };
+import { useTheme } from '../theme/ThemeProvider';
+import { layout, radius, spacing } from '../theme/spacing';
 
-const greetingByHour = () => {
-  const h = new Date().getHours();
-  if (h < 12) return '¡Buenos días!';
-  if (h < 19) return '¡Buenas tardes!';
-  return '¡Buenas noches!';
+const getSecondsUntilMidnight = () => {
+  const now = new Date();
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  return Math.max(0, Math.floor((midnight - now) / 1000));
+};
+
+const formatCountdown = (totalSeconds) => {
+  const hrs = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
+  const mins = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
+  const secs = String(totalSeconds % 60).padStart(2, '0');
+  return `${hrs}:${mins}:${secs}`;
 };
 
 const HomeScreen = ({ navigation }) => {
-  const {
-    colors: colors
-  } = useTheme();
-
-  const styles = getStyles(colors);
-
+  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('Todo');
-  const [subcat, setSubcat] = useState('Todos');
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS });
-  const [filterModalOpen, setFilterModalOpen] = useState(false);
-  const [bestSellersOpen, setBestSellersOpen] = useState(false);
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [isThemeLoading, setIsThemeLoading] = useState(false);
-  
-  const darkMode = useStore((s) => s.darkMode);
-  const [targetMode, setTargetMode] = useState(darkMode);
-  const setDarkMode = useStore((s) => s.setDarkMode);
-  
+  const [secondsLeft, setSecondsLeft] = useState(getSecondsUntilMidnight);
+
   const products = useStore((s) => s.products);
   const productsLoaded = useStore((s) => s.productsLoaded);
   const hasMoreProducts = useStore((s) => s.hasMoreProducts);
   const loadingMoreProducts = useStore((s) => s.loadingMoreProducts);
   const loadMoreProducts = useStore((s) => s.loadMoreProducts);
-  const searchHistory = useStore((s) => s.searchHistory || []);
-  const recentIds = useStore((s) => s.recentlyViewed);
   const pushRecentlyViewed = useStore((s) => s.pushRecentlyViewed);
-  const trackSearch = useStore((s) => s.trackSearch);
   const getRecommendations = useStore((s) => s.getRecommendations);
+  const userInterests = useStore((s) => s.userInterests);
+  const recentlyViewed = useStore((s) => s.recentlyViewed);
   const user = useStore((s) => s.user);
   const address = useStore((s) => s.address);
+  const hasActiveOrder = useStore((s) =>
+    (s.orders || []).some((o) => !['delivered', 'cancelled', 'refunded'].includes(o.status))
+  );
   const hasUnreadNotifications = useStore((s) => s.hasUnreadNotifications);
   const subscribeNotifications = useStore((s) => s.subscribeNotifications);
   const unsubscribeNotifications = useStore((s) => s.unsubscribeNotifications);
@@ -91,16 +67,6 @@ const HomeScreen = ({ navigation }) => {
     }
   }, [user, subscribeNotifications, unsubscribeNotifications]);
 
-  const userName =
-    (user && user.name) ||
-    (user && user.email ? user.email.split('@')[0] : 'Invitado');
-  const userAvatar = (user && user.picture) || null;
-  const userInitial = (userName && userName.charAt(0).toUpperCase()) || '?';
-
-  const greeting = useMemo(() => greetingByHour(), []);
-  const slideX = useRef(new Animated.Value(0)).current;
-  const fadeOpacity = useRef(new Animated.Value(1)).current;
-
   useEffect(() => {
     if (productsLoaded || products.length > 0) {
       setLoading(false);
@@ -110,86 +76,56 @@ const HomeScreen = ({ navigation }) => {
     return () => clearTimeout(t);
   }, [productsLoaded, products.length]);
 
-  const isFirstRender = useRef(true);
   useEffect(() => {
-    setSubcat('Todos');
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    slideX.setValue(40);
-    fadeOpacity.setValue(0);
-    Animated.parallel([
-      Animated.spring(slideX, {
-        toValue: 0,
-        friction: 7,
-        tension: 60,
-        useNativeDriver: true,
-      }),
-      Animated.timing(fadeOpacity, {
-        toValue: 1,
-        duration: 280,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [category, slideX, fadeOpacity]);
-
-  useFocusEffect(
-    useCallback(() => {
-      slideX.setValue(0);
-      fadeOpacity.setValue(1);
-    }, [slideX, fadeOpacity])
-  );
-
-  const filtered = useMemo(() => {
-    const base = products.filter((p) => {
-      const matchCat = category === 'Todo' || p.category === category;
-      const matchSubcat = subcat === 'Todos' || p.subcategory === subcat;
-      const searchLower = search.toLowerCase();
-      const matchSearch = !search || (
-        p.name.toLowerCase().includes(searchLower) ||
-        (p.brand && p.brand.toLowerCase().includes(searchLower)) ||
-        (p.description && p.description.toLowerCase().includes(searchLower))
-      );
-      return matchCat && matchSubcat && matchSearch;
-    });
-    return applyFilters(base, filters);
-  }, [products, category, subcat, search, filters]);
+    const timer = setInterval(() => {
+      setSecondsLeft(getSecondsUntilMidnight());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     useStore.getState().refreshProducts?.().finally(() => setRefreshing(false));
   }, []);
 
-  const goDetail = useCallback((p) => {
-    Haptics.selectionAsync();
-    pushRecentlyViewed(p.id);
-    navigation.navigate('Detail', { id: p.id });
-  }, [pushRecentlyViewed, navigation]);
+  const goDetail = useCallback(
+    (p) => {
+      if (!p?.id) return;
+      pushRecentlyViewed(p.id);
+      navigation.navigate('Detail', { id: p.id });
+    },
+    [pushRecentlyViewed, navigation]
+  );
 
-  const handleSearch = useCallback((text) => {
-    setSearch(text);
-    if (text.length > 2) {
-      trackSearch(text);
-    }
-  }, [trackSearch]);
+  const flashProducts = useMemo(() => {
+    const discounted = products.filter(
+      (p) => p.originalPrice && Number(p.originalPrice) > Number(p.price || 0)
+    );
+    const pool = discounted.length >= 2 ? discounted : products;
+    return pool.slice(0, 2);
+  }, [products]);
 
-  const recommendations = useMemo(() => getRecommendations(6), [getRecommendations, products]);
+  const recommendations = useMemo(
+    () => getRecommendations(6),
+    [getRecommendations, products, userInterests, recentlyViewed]
+  );
+  const featuredRec = recommendations[0] || products[0] || null;
+  const featuredRecImg = featuredRec
+    ? featuredRec.imageUrl ||
+      featuredRec.image ||
+      (Array.isArray(featuredRec.images) ? featuredRec.images[0] : '')
+    : '';
 
-  // If user is searching, hide the home banners and show grid only.
-  const isAll = category === 'Todo' && !search;
-  const isSearching = search.length > 0;
-
-  const handleToggleTheme = useCallback((val) => {
-    setTargetMode(val);
-    setDarkMode(val);
-  }, [setDarkMode]);
+  const restProducts = useMemo(() => {
+    const flashIds = new Set(flashProducts.map((p) => p.id));
+    if (featuredRec?.id) flashIds.add(featuredRec.id);
+    return products.filter((p) => !flashIds.has(p.id));
+  }, [products, flashProducts, featuredRec]);
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
-      <BouncyLoader visible={isThemeLoading} isDarkMode={targetMode} />
       <ScrollView
-        stickyHeaderIndices={[2]}
+        stickyHeaderIndices={[1]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
@@ -205,323 +141,458 @@ const HomeScreen = ({ navigation }) => {
           />
         }
       >
-        {/* ── STITCH HEADER (Brand + Delivery Location HUD + Theme & Notifications) ── */}
+        {/* [0] Top Header: Delivery Location HUD + Notifications (sin logo) */}
         <View style={styles.topBar}>
-          <View style={styles.brandRow}>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Account')}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`Perfil de ${userName}`}
-            >
-              <Image
-                source={require('../../assets/icon.png')}
-                style={styles.brandLogo}
-                accessible={true}
-                accessibilityRole="image"
-                accessibilityLabel="Logo de Schopy"
-                alt="Logo de Schopy"
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.locationWrap}
-              activeOpacity={0.75}
-              onPress={() => navigation.navigate('Addresses')}
-              accessibilityRole="button"
-              accessibilityLabel="Cambiar dirección de entrega"
-            >
-              <View style={styles.deliverRow}>
-                <Ionicons name="location-sharp" size={13} color={colors.primary} />
-                <Text style={styles.deliverLabel}>Entregar en</Text>
-              </View>
-              <View style={styles.cityRow}>
-                <Text style={styles.cityText} numberOfLines={1}>
-                  {address?.city || 'Santo Domingo, D.N.'}
-                </Text>
-                <Ionicons name="chevron-down" size={15} color={colors.textSecondary} />
-              </View>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.headerActions}>
-            <NeumorphicToggle value={darkMode} onValueChange={handleToggleTheme} />
-            <TouchableOpacity
-              style={styles.iconBtn}
-              onPress={() => navigation.navigate('Notifications')}
-              accessibilityRole="button"
-              accessibilityLabel="Notificaciones"
-            >
-              <Ionicons name="notifications-outline" size={20} color={colors.text} />
-              {hasUnreadNotifications && <View style={styles.dotBadge} />}
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={styles.locationWrap}
+            activeOpacity={0.75}
+            onPress={() => navigation.navigate('Addresses')}
+            accessibilityRole="button"
+            accessibilityLabel="Cambiar dirección de entrega"
+          >
+            <View style={styles.deliverRow}>
+              <Ionicons name="location-sharp" size={14} color={colors.primary} />
+              <Text style={styles.deliverLabel}>Entregar en</Text>
+            </View>
+            <View style={styles.cityRow}>
+              <Text style={styles.cityText} numberOfLines={1}>
+                {[address?.sector, address?.city].filter(Boolean).join(', ') ||
+                  address?.city ||
+                  'Santo Domingo, D.N.'}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => navigation.navigate('Notifications')}
+            accessibilityRole="button"
+            accessibilityLabel="Notificaciones"
+          >
+            <Ionicons name="notifications-outline" size={20} color={colors.text} />
+            {hasUnreadNotifications && <View style={styles.dotBadge} />}
+          </TouchableOpacity>
         </View>
 
-        <View style={styles.gap8}>
-          <View style={{ height: 4 }} />
-          <ActiveOrderBanner onPress={(order) => navigation.navigate('OrderDetail', { order })} />
-          
-          {/* DYNAMIC AI BANNER FROM ADMIN */}
-          <DynamicBanner />
-        </View>
-
-        {/* ── STICKY SEARCH ── */}
+        {/* [1] Sticky Search Bar + Camera Search */}
         <View style={styles.stickyBar}>
           <SearchBar
-            value={search}
-            onChangeText={handleSearch}
-            onFilterPress={() => setFilterModalOpen(true)}
-            activeFilterCount={countActiveFilters(filters)}
-            onCameraPress={() => navigation.navigate('Search')}
+            value=""
+            onChangeText={() => {}}
+            showFilterButton={false}
+            dynamicPlaceholder={false}
+            placeholder="Buscar tenis, perfumes, hogar..."
+            onCameraPress={() => navigation.navigate('CameraSearch')}
             onPress={() => navigation.navigate('Search')}
           />
         </View>
 
-        <Animated.View
-          style={{
-            opacity: fadeOpacity,
-            transform: [{ translateX: slideX }],
-          }}
-        >
-          {/* ── HERO CAROUSEL + CATEGORIES (always visible) ── */}
-          {!isSearching && (
-            <>
-              {isAll && (
-                <View style={styles.heroWrap}>
-                  <HeroPromoCarousel
-                    onPress={() => navigation.navigate('Tabs', { screen: 'Shopping' })}
-                  />
+        {/* [2] Main Content */}
+        <View style={styles.mainBody}>
+          {hasActiveOrder ? (
+            <View style={styles.sectionPad}>
+              <ActiveOrderBanner onPress={(order) => navigation.navigate('OrderDetail', { order })} />
+            </View>
+          ) : null}
+
+          {/* Hero Promotional Banner (solo imágenes Stitch nuevas) */}
+          <HeroPromoCarousel
+            onPress={(slide) => {
+              if (slide?.id === 'stitch-envio-rapido') {
+                navigation.navigate('FlashSalesScreen');
+              } else {
+                navigation.navigate('Tabs', { screen: 'Shopping' });
+              }
+            }}
+          />
+
+          {/* Ofertas Relámpago */}
+          <View style={styles.flashSection}>
+            <View style={styles.sectionHeaderRow}>
+              <View style={styles.flashTitleRow}>
+                <Text style={[styles.h2, { flexShrink: 1 }]} numberOfLines={1}>
+                  Ofertas Relámpago
+                </Text>
+                <View style={styles.countdownPill}>
+                  <Text style={styles.countdownText}>
+                    {formatCountdown(secondsLeft)}
+                  </Text>
                 </View>
-              )}
-              <View style={{ marginTop: spacing.sm, marginBottom: spacing.xs }}>
-                <CategoryChipsRow active={category} onChange={(c) => {
-                  Haptics.selectionAsync();
-                  setCategory(c);
-                }} />
               </View>
-            </>
-          )}
-
-          {/* ── CATEGORY VIEW ── */}
-          {!isAll && !isSearching && (
-            <>
-              <View style={styles.gap8}>
-                <CategoryBanner category={category} />
-              </View>
-              <View style={styles.section}>
-                <SubcategoryPills
-                  category={category}
-                  value={subcat}
-                  onChange={setSubcat}
-                />
-              </View>
-            </>
-          )}
-
-          {/* ── ALL: promo banner pair + guarantee rotator ── */}
-          {isAll && (
-            <View style={styles.section}>
-              <PromoBannerPair
-                products={products}
-                onBestSellers={() => setBestSellersOpen(true)}
-                onFlashSales={() => navigation.navigate('FlashSalesScreen')}
-              />
+              <TouchableOpacity
+                onPress={() => navigation.navigate('FlashSalesScreen')}
+                hitSlop={8}
+              >
+                <Text style={styles.linkText}>Ver todo</Text>
+              </TouchableOpacity>
             </View>
-          )}
 
-          {isAll && (
-            <View style={styles.section}>
-              <GuaranteeBanner />
-            </View>
-          )}
-
-          {/* ── PRODUCTS GRID (always) ── */}
-          <View style={styles.section}>
-            {!isAll && (
-              <SectionHeader title={`${category} · ${filtered.length} productos`} />
-            )}
             {loading ? (
-              <View style={{ marginTop: spacing.md }}>
-                <SkeletonProductGrid count={4} tone="silver" />
+              <View style={styles.sectionPad}>
+                <SkeletonProductGrid count={2} tone="silver" />
               </View>
-            ) : filtered.length === 0 ? (
+            ) : flashProducts.length === 0 ? (
               <View style={styles.empty}>
-                <Ionicons name="cube-outline" size={48} color={colors.textMuted} />
-                <Text style={styles.emptyLabel}>Sin productos en esta categoría</Text>
+                <Ionicons name="cube-outline" size={44} color={colors.textMuted} />
+                <Text style={styles.emptyLabel}>No hay ofertas disponibles ahora</Text>
               </View>
             ) : (
               <View style={styles.grid}>
-                {filtered.map((item) => (
+                {flashProducts.map((item, idx) => (
                   <View key={item.id} style={styles.gridItem}>
-                    <ProductCard product={item} onPress={() => goDetail(item)} />
+                    <ProductCard
+                      product={item}
+                      edgeToEdge={true}
+                      isRightColumn={idx % 2 === 1}
+                      onPress={() => goDetail(item)}
+                    />
                   </View>
                 ))}
               </View>
             )}
-            {hasMoreProducts && !isSearching && (
-              <TouchableOpacity
-                style={styles.loadMoreBtn}
-                onPress={loadMoreProducts}
-                disabled={loadingMoreProducts}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Cargar más productos"
-              >
-                <Text style={styles.loadMoreText}>
-                  {loadingMoreProducts ? 'Cargando más...' : 'Cargar más productos'}
-                </Text>
-              </TouchableOpacity>
-            )}
           </View>
 
-          {/* ── PROMOS: after products, max 2 consecutive ── */}
-          {isAll && (
-            <>
+          {/* Recomendados para ti */}
+          {featuredRec ? (
+            <View style={styles.recommendedSection}>
+              <View style={styles.recommendedHeaderRow}>
+                <Text style={styles.h2}>Recomendados para ti</Text>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('Tabs', { screen: 'Shopping' })}
+                  hitSlop={8}
+                >
+                  <Text style={styles.linkText}>Explorar</Text>
+                </TouchableOpacity>
+              </View>
 
+              <TouchableOpacity
+                style={styles.recCard}
+                activeOpacity={0.9}
+                onPress={() => goDetail(featuredRec)}
+              >
+                <View style={styles.recImageWrap}>
+                  {featuredRecImg ? (
+                    <OptimizedImage
+                      uri={featuredRecImg}
+                      alt={featuredRec.name || 'Producto recomendado'}
+                      width={320}
+                      style={styles.recImage}
+                    />
+                  ) : (
+                    <Ionicons name="cube-outline" size={28} color={colors.textMuted} />
+                  )}
+                </View>
 
+                <View style={styles.recInfo}>
+                  <View style={styles.recPill}>
+                    <Text style={styles.recPillText} numberOfLines={1}>
+                      {`Más vendido en ${featuredRec.category || 'Hogar'}`}
+                    </Text>
+                  </View>
+                  <Text style={styles.recTitle} numberOfLines={1}>
+                    {featuredRec.name}
+                  </Text>
+                  <View style={styles.recPriceRow}>
+                    <Text style={styles.recPrice}>
+                      {`RD$ ${Number(featuredRec.price || 0).toLocaleString('en-US', {
+                        maximumFractionDigits: 2,
+                      })}`}
+                    </Text>
+                    <Text style={styles.recShipping}>
+                      {Number(featuredRec.price || 0) >= 1500 || featuredRec.freeShipping
+                        ? 'Envío gratis'
+                        : 'Envío 24h RD'}
+                    </Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
-            </>
-          )}
-        </Animated.View>
+          {/* Catálogo restante edge-to-edge */}
+          {!loading && restProducts.length > 0 ? (
+            <View style={styles.catalogSection}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.h2}>Más para descubrir</Text>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('Tabs', { screen: 'Shopping' })}
+                  hitSlop={8}
+                >
+                  <Text style={styles.linkText}>Ver todo</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.grid}>
+                {restProducts.map((item, idx) => (
+                  <View key={item.id} style={styles.gridItem}>
+                    <ProductCard
+                      product={item}
+                      edgeToEdge={true}
+                      isRightColumn={idx % 2 === 1}
+                      onPress={() => goDetail(item)}
+                    />
+                  </View>
+                ))}
+              </View>
+              {hasMoreProducts ? (
+                <View style={styles.sectionPad}>
+                  <TouchableOpacity
+                    style={styles.loadMoreBtn}
+                    onPress={loadMoreProducts}
+                    disabled={loadingMoreProducts}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cargar más productos"
+                  >
+                    <Text style={styles.loadMoreText}>
+                      {loadingMoreProducts ? 'Cargando más...' : 'Cargar más productos'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
       </ScrollView>
-
-      <FilterModal
-        visible={filterModalOpen}
-        onClose={() => setFilterModalOpen(false)}
-        filters={filters}
-        onApply={setFilters}
-      />
-      <BestSellersModal
-        visible={bestSellersOpen}
-        onClose={() => setBestSellersOpen(false)}
-        navigation={navigation}
-      />
     </SafeAreaView>
   );
 };
 
-const getStyles = colors => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: layout.screenPadding },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 52,
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
-  },
-  brandLogo: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-  },
-  locationWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  deliverRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  deliverLabel: {
-    color: colors.textMuted,
-    fontSize: 11.5,
-    fontWeight: '500',
-  },
-  cityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    marginTop: 1,
-  },
-  cityText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  dotBadge: {
-    position: 'absolute',
-    top: 10,
-    right: 11,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.primary,
-    borderWidth: 1.5,
-    borderColor: colors.surface,
-  },
-  stickyBar: {
-    backgroundColor: colors.background,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  heroWrap: {
-    marginTop: spacing.sm,
-  },
-  microWrap: { marginTop: 4 },
-  gap8: { marginTop: 0 },
-  section: { marginTop: spacing.sm },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginTop: 0,
-  },
-  gridItem: { width: '48%', marginBottom: spacing.md },
-  empty: {
-    alignItems: 'center',
-    paddingVertical: spacing.xxl,
-    gap: spacing.sm,
-  },
-  emptyLabel: { color: colors.textMuted, fontSize: 14, fontWeight: '500' },
-  recommendScroll: { gap: spacing.md, paddingVertical: 4 },
-  recommendItem: { width: 160 },
-  loadMoreBtn: {
-    marginTop: spacing.sm,
-    marginBottom: spacing.md,
-    paddingVertical: 13,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-  },
-  loadMoreText: {
-    color: colors.primary,
-    fontWeight: '700',
-    fontSize: 13.5,
-  },
-});
+const getStyles = (colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    content: { paddingHorizontal: 0 },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: layout.screenPadding,
+      paddingTop: 12,
+      paddingBottom: 4,
+      gap: 8,
+    },
+    locationWrap: {
+      flex: 1,
+      minWidth: 0,
+    },
+    deliverRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    deliverLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: '400',
+    },
+    cityRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: 1,
+    },
+    cityText: {
+      color: colors.text,
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: '700',
+      flexShrink: 1,
+    },
+    iconBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      shadowColor: colors.shadow,
+      shadowOpacity: 0.05,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 2,
+    },
+    dotBadge: {
+      position: 'absolute',
+      top: 9,
+      right: 10,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.primary,
+    },
+    stickyBar: {
+      backgroundColor: colors.background,
+      paddingHorizontal: layout.screenPadding,
+      paddingVertical: 8,
+    },
+    mainBody: {
+      gap: 16,
+    },
+    sectionPad: {
+      paddingHorizontal: layout.screenPadding,
+    },
+    flashSection: {
+      gap: 8,
+    },
+    sectionHeaderRow: {
+      paddingHorizontal: layout.screenPadding,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    flashTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      flexShrink: 1,
+    },
+    h2: {
+      color: colors.text,
+      fontSize: 18,
+      lineHeight: 24,
+      fontWeight: '700',
+      letterSpacing: -0.2,
+    },
+    countdownPill: {
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 50,
+      backgroundColor: colors.dangerSoft,
+    },
+    countdownText: {
+      color: colors.dangerStrong,
+      fontSize: 11,
+      lineHeight: 14,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    linkText: {
+      color: colors.primary,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: '600',
+    },
+    grid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      borderTopWidth: 1,
+      borderColor: colors.borderLight,
+    },
+    gridItem: {
+      width: '50%',
+    },
+    empty: {
+      alignItems: 'center',
+      paddingVertical: spacing.xl,
+      gap: spacing.sm,
+    },
+    emptyLabel: {
+      color: colors.textMuted,
+      fontSize: 14,
+      fontWeight: '500',
+    },
+    recommendedSection: {
+      paddingHorizontal: layout.screenPadding,
+      gap: 8,
+    },
+    recommendedHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    recCard: {
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 16,
+      shadowColor: colors.shadow,
+      shadowOpacity: 0.05,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 2,
+    },
+    recImageWrap: {
+      width: 104,
+      height: 104,
+      borderRadius: 16,
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceDim,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    recImage: {
+      width: '100%',
+      height: '100%',
+    },
+    recInfo: {
+      flex: 1,
+      minWidth: 0,
+      gap: 4,
+    },
+    recPill: {
+      alignSelf: 'flex-start',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 50,
+      backgroundColor: colors.primarySoft,
+    },
+    recPillText: {
+      color: colors.primaryDark,
+      fontSize: 11,
+      lineHeight: 14,
+      fontWeight: '700',
+    },
+    recTitle: {
+      color: colors.text,
+      fontSize: 16,
+      lineHeight: 22,
+      fontWeight: '700',
+    },
+    recPriceRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 6,
+    },
+    recPrice: {
+      color: colors.text,
+      fontSize: 15,
+      lineHeight: 20,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    recShipping: {
+      color: colors.success,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: '600',
+    },
+    catalogSection: {
+      gap: 12,
+    },
+    loadMoreBtn: {
+      marginBottom: spacing.sm,
+      minHeight: 44,
+      borderRadius: radius.pill,
+      borderWidth: 1.5,
+      borderColor: colors.primary,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    loadMoreText: {
+      color: colors.primary,
+      fontWeight: '700',
+      fontSize: 13.5,
+    },
+  });
 
 export default HomeScreen;

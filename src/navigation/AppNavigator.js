@@ -47,6 +47,10 @@ import MyReviewsScreen from '../screens/MyReviewsScreen';
 import ReturnRequestScreen from '../screens/ReturnRequestScreen';
 import CancelRequestScreen from '../screens/CancelRequestScreen';
 import FlashSalesScreen from '../screens/FlashSalesScreen';
+import PaymentMethodsScreen from '../screens/PaymentMethodsScreen';
+import PointsRedeemScreen from '../screens/PointsRedeemScreen';
+import RecentlyViewedScreen from '../screens/RecentlyViewedScreen';
+import CameraSearchScreen from '../screens/CameraSearchScreen';
 import AdminAIChatScreen from '../screens/AdminAIChatScreen';
 
 const Tab = createBottomTabNavigator();
@@ -154,6 +158,10 @@ const AppNavigator = () => {
             <Stack.Screen name="ReturnRequestScreen" component={ReturnRequestScreen} />
             <Stack.Screen name="CancelRequestScreen" component={CancelRequestScreen} />
             <Stack.Screen name="FlashSalesScreen" component={FlashSalesScreen} />
+            <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="PointsRedeem" component={PointsRedeemScreen} options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="RecentlyViewed" component={RecentlyViewedScreen} options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="CameraSearch" component={CameraSearchScreen} options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen
               name="ProfileSettings"
               component={ProfileSettingsScreen}

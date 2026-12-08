@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,382 +6,528 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Animated,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
-import { useStore } from '../store/useStore';
-import { spacing, radius } from '../theme/spacing';
+import { radius } from '../theme/spacing';
 import { FAQS } from '../config/supportKnowledge';
+import { useToast } from '../components/Toast';
 
-// ── FAQ Item ──────────────────────────────────────────────────────
-const FAQItem = ({ question, answer, highlight }) => {
-  const [open, setOpen] = useState(false);
+const SupportScreen = ({ route, navigation }) => {
   const { colors } = useTheme();
-
-  return (
-    <View style={[faqStyles.item, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <TouchableOpacity
-        style={faqStyles.header}
-        onPress={() => setOpen(o => !o)}
-        activeOpacity={0.7}
-      >
-        <Text style={[faqStyles.question, { color: colors.text }]}>{question}</Text>
-        <Ionicons
-          name={open ? 'chevron-up' : 'chevron-down'}
-          size={18}
-          color={colors.primary}
-        />
-      </TouchableOpacity>
-      {open && (
-        <View style={faqStyles.answerWrap}>
-          <Text style={[faqStyles.answer, { color: colors.textMuted }]}>{answer}</Text>
-        </View>
-      )}
-    </View>
-  );
-};
-
-const faqStyles = StyleSheet.create({
-  item: {
-    borderRadius: 14,
-    borderWidth: 1,
-    overflow: 'hidden',
-    marginBottom: 10,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-  },
-  question: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    paddingRight: 12,
-    lineHeight: 20,
-  },
-  answerWrap: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    paddingTop: 2,
-  },
-  answer: {
-    fontSize: 14,
-    lineHeight: 22,
-  },
-});
-
-// ── Main Screen ───────────────────────────────────────────────────
-const SupportScreen = ({ navigation }) => {
-  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const showToast = useToast();
+
+  const preOrderId = route?.params?.orderId;
   const [faqQuery, setFaqQuery] = useState('');
-  const [placeholderIndex, setPlaceholderIndex] = useState(0);
-
-  const orders = useStore(s => s.orders || []);
-  const activeOrder = orders.find(o => o.status === 'En camino' || o.status === 'Procesando');
-
-  const placeholders = [
-    '¿En qué podemos ayudarte hoy?',
-    'Busca entre preguntas frecuentes...',
-    'Reembolsos, envíos, pagos...',
-    'Escribe tu duda aquí...',
-  ];
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      setPlaceholderIndex(i => (i + 1) % placeholders.length);
-    }, 3500);
-    return () => clearInterval(t);
-  }, []);
+  const [openFaqIndex, setOpenFaqIndex] = useState(null);
+  const [ticketMsg, setTicketMsg] = useState(
+    preOrderId ? `Consulta sobre orden #${String(preOrderId).slice(0, 8).toUpperCase()}: ` : ''
+  );
 
   const filteredFaqs = useMemo(() => {
-    if (!faqQuery.trim()) return FAQS;
     const q = faqQuery.trim().toLowerCase();
+    if (!q) return FAQS;
     return FAQS.filter(
-      f => f.q.toLowerCase().includes(q) || f.a.toLowerCase().includes(q)
+      (f) => f.q.toLowerCase().includes(q) || f.a.toLowerCase().includes(q)
     );
   }, [faqQuery]);
 
-  const goChat = (preMessage) => {
-    navigation.navigate('SupportChat', preMessage ? { preMessage } : undefined);
-  };
+  const quickTopics = useMemo(
+    () => [
+      {
+        id: 'orders',
+        title: 'Mis envíos',
+        sub: 'Rastreo y entregas RD',
+        icon: 'car-outline',
+        bg: colors.primarySoft,
+        fg: colors.primary,
+        onPress: () => navigation.navigate('Tabs', { screen: 'Orders' }),
+      },
+      {
+        id: 'returns',
+        title: 'Devoluciones',
+        sub: 'Garantía gratis 30 días',
+        icon: 'return-down-back-outline',
+        bg: colors.successSoft,
+        fg: colors.success,
+        onPress: () => navigation.navigate('ReturnRequestScreen'),
+      },
+      {
+        id: 'payments',
+        title: 'Pagos y Toke',
+        sub: 'Tarjetas y Azul Popular',
+        icon: 'card-outline',
+        bg: colors.warningSoft,
+        fg: colors.warning,
+        onPress: () => navigation.navigate('PaymentMethods'),
+      },
+      {
+        id: 'account',
+        title: 'Mi cuenta',
+        sub: 'Seguridad y privacidad',
+        icon: 'person-circle-outline',
+        bg: colors.surfaceDim,
+        fg: colors.textSecondary,
+        onPress: () => navigation.navigate('Config'),
+      },
+    ],
+    [colors, navigation]
+  );
 
-  const QUICK_ACTIONS = [
-    { id: 'order',   label: 'Mis Pedidos',    icon: 'cube-outline',           color: '#3B82F6', bg: 'rgba(59,130,246,0.1)',  msg: null,                        nav: 'Orders' },
-    { id: 'tickets', label: 'Mis Tickets',    icon: 'chatbubbles-outline',    color: '#8B5CF6', bg: 'rgba(139,92,246,0.1)',  msg: null,                        nav: 'Tickets' },
-    { id: 'return',  label: 'Devoluciones',   icon: 'return-up-back-outline', color: '#F59E0B', bg: 'rgba(245,158,11,0.1)',  msg: 'Quiero hacer una devolución', nav: null },
-    { id: 'coupon',  label: 'Cupones',        icon: 'pricetag-outline',       color: '#EC4899', bg: 'rgba(236,72,153,0.1)',  msg: null,                        nav: 'Coupons' },
-    { id: 'payment', label: 'Pagos',          icon: 'card-outline',           color: '#10B981', bg: 'rgba(16,185,129,0.1)', msg: 'Tengo un problema con mi pago', nav: null },
-    { id: 'cancel',  label: 'Cancelar',       icon: 'close-circle-outline',   color: '#EF4444', bg: 'rgba(239,68,68,0.1)',  msg: 'Quiero cancelar un pedido',  nav: null },
-  ];
-
-  const handleQuickAction = (action) => {
-    if (action.nav) {
-      if (action.nav === 'Orders') {
-        // Navegación robusta al Tab de Pedidos
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Tabs', params: { screen: 'Orders' } }],
-        });
-      } else {
-        navigation.navigate(action.nav);
-      }
-    } else {
-      goChat(action.msg);
+  const handleSendTicket = useCallback(() => {
+    const clean = ticketMsg.trim();
+    if (clean.length < 3) {
+      showToast('Escribe tu consulta para continuar', 'error');
+      return;
     }
-  };
+    setTicketMsg('');
+    showToast('Abriendo chat con tu consulta', 'info');
+    navigation.navigate('SupportChat', { preMessage: clean });
+  }, [ticketMsg, navigation, showToast]);
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
-        <TouchableOpacity style={[styles.iconBtn, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Soporte y Ayuda</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Hero */}
-        <View style={[styles.hero, { backgroundColor: colors.primary }]}>
-          <Ionicons name="headset" size={32} color="rgba(255,255,255,0.9)" />
-          <Text style={styles.heroTitle}>¿Cómo podemos ayudarte?</Text>
-          <Text style={styles.heroSub}>Soporte disponible 24/7 · Agentes Lun–Vie 8am–8pm</Text>
-
-          {/* Active order banner */}
-          {activeOrder && (
-            <TouchableOpacity
-              style={styles.activeOrderBanner}
-              onPress={() => navigation.navigate('OrderDetail', { orderId: activeOrder.id })}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="bicycle" size={16} color={colors.primary} />
-              <Text style={[styles.activeOrderText, { color: colors.primary }]}>
-                Pedido #{activeOrder.id?.slice(-6)} — {activeOrder.status}
-              </Text>
-              <Ionicons name="chevron-forward" size={14} color={colors.primary} />
-            </TouchableOpacity>
-          )}
-
-          {/* FAQ Search */}
-          <View style={styles.searchBar}>
-            <Ionicons name="search" size={18} color={colors.textMuted} />
-            <TextInput
-              style={[styles.searchInput, { color: colors.text }]}
-              placeholder={placeholders[placeholderIndex]}
-              placeholderTextColor={colors.textMuted}
-              value={faqQuery}
-              onChangeText={setFaqQuery}
-            />
-            {faqQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setFaqQuery('')}>
-                <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            )}
+    <SafeAreaView edges={['top']} style={styles.safe}>
+      {/* Contextual Header sin logo */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+            accessibilityLabel="Volver a mi perfil"
+            activeOpacity={0.8}
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </TouchableOpacity>
+          <View style={styles.headerTextCol}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              Centro de ayuda
+            </Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              Soporte Schopy · República Dominicana
+            </Text>
           </View>
         </View>
 
-        {/* Quick Actions */}
-        {!faqQuery && (
-          <View style={styles.section}>
-            <Text style={[styles.sectionLabel, { color: colors.text }]}>Acciones rápidas</Text>
-            <View style={styles.grid}>
-              {QUICK_ACTIONS.map((a) => (
+        <View style={styles.onlinePill}>
+          <View style={styles.onlineDot} />
+          <Text style={styles.onlineText}>En línea</Text>
+        </View>
+      </View>
+
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
+      >
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, 20) + 24 },
+          ]}
+        >
+          {/* Search Help Topics Pill */}
+          <View style={styles.searchPill}>
+            <Ionicons name="search-outline" size={19} color={colors.textMuted} />
+            <TextInput
+              value={faqQuery}
+              onChangeText={setFaqQuery}
+              placeholder="¿En qué podemos ayudarte?"
+              placeholderTextColor={colors.textMuted}
+              style={styles.searchInput}
+              returnKeyType="search"
+            />
+            {faqQuery.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setFaqQuery('')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close-circle" size={17} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Quick Help Topics 2x2 Grid */}
+          {!faqQuery.trim() && (
+            <View style={styles.topicsGrid}>
+              {quickTopics.map((t) => (
                 <TouchableOpacity
-                  key={a.id}
-                  style={[styles.actionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-                  onPress={() => handleQuickAction(a)}
-                  activeOpacity={0.7}
+                  key={t.id}
+                  style={styles.topicCard}
+                  onPress={t.onPress}
+                  activeOpacity={0.85}
                 >
-                  <View style={[styles.actionIcon, { backgroundColor: a.bg }]}>
-                    <Ionicons name={a.icon} size={22} color={a.color} />
+                  <View style={[styles.topicIconCircle, { backgroundColor: t.bg }]}>
+                    <Ionicons name={t.icon} size={20} color={t.fg} />
                   </View>
-                  <Text style={[styles.actionLabel, { color: colors.text }]}>{a.label}</Text>
+                  <Text style={styles.topicTitle} numberOfLines={1}>
+                    {t.title}
+                  </Text>
+                  <Text style={styles.topicSub} numberOfLines={1}>
+                    {t.sub}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
-          </View>
-        )}
+          )}
 
-        {/* FAQs */}
-        <View style={styles.section}>
-          <View style={styles.faqLabelRow}>
-            <Text style={[styles.sectionLabel, { color: colors.text }]}>
-              {faqQuery
-                ? `${filteredFaqs.length} resultado${filteredFaqs.length !== 1 ? 's' : ''}`
-                : 'Preguntas frecuentes'}
-            </Text>
-            {faqQuery.length === 0 && (
-              <Text style={[styles.faqCount, { color: colors.textMuted }]}>{FAQS.length} preguntas</Text>
+          {/* FAQ Accordion Card */}
+          <View style={styles.faqSection}>
+            <View style={styles.faqHeaderRow}>
+              <Text style={styles.sectionTitle}>
+                {faqQuery.trim()
+                  ? `Resultados (${filteredFaqs.length})`
+                  : 'Preguntas frecuentes'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('Tickets')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.ticketsLink}>Mis tickets</Text>
+              </TouchableOpacity>
+            </View>
+
+            {filteredFaqs.length === 0 ? (
+              <View style={styles.emptyFaqCard}>
+                <Ionicons name="search-outline" size={28} color={colors.textMuted} />
+                <Text style={styles.emptyFaqText}>
+                  {`Sin resultados para "${faqQuery.trim()}"`}
+                </Text>
+                <TouchableOpacity
+                  style={styles.askChatBtn}
+                  onPress={() =>
+                    navigation.navigate('SupportChat', {
+                      preMessage: faqQuery.trim(),
+                    })
+                  }
+                  activeOpacity={0.85}
+                >
+                  <Ionicons
+                    name="chatbubbles-outline"
+                    size={15}
+                    color={colors.primaryDark}
+                  />
+                  <Text style={styles.askChatText}>Preguntar en chat de soporte</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.faqCard}>
+                {filteredFaqs.map((faq, idx) => {
+                  const open = openFaqIndex === idx;
+                  return (
+                    <View
+                      key={`${faq.q}-${idx}`}
+                      style={[styles.faqRow, idx > 0 && styles.faqRowDivider]}
+                    >
+                      <TouchableOpacity
+                        style={styles.faqToggle}
+                        onPress={() =>
+                          setOpenFaqIndex((cur) => (cur === idx ? null : idx))
+                        }
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.faqQuestion}>{faq.q}</Text>
+                        <Ionicons
+                          name={open ? 'chevron-up' : 'chevron-down'}
+                          size={18}
+                          color={colors.textMuted}
+                        />
+                      </TouchableOpacity>
+                      {open && <Text style={styles.faqAnswer}>{faq.a}</Text>}
+                    </View>
+                  );
+                })}
+              </View>
             )}
           </View>
 
-          {filteredFaqs.length === 0 ? (
-            <View style={styles.noResults}>
-              <Ionicons name="search-outline" size={32} color={colors.border} />
-              <Text style={[styles.noResultsText, { color: colors.textMuted }]}>
-                Sin resultados para "{faqQuery}"
-              </Text>
-              <TouchableOpacity onPress={() => goChat(`Tengo una pregunta: ${faqQuery}`)} style={[styles.askChatBtn, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
-                <Ionicons name="sparkles" size={14} color={colors.primary} />
-                <Text style={[styles.askChatText, { color: colors.primary }]}>Preguntarle al asistente</Text>
-              </TouchableOpacity>
+          {/* Direct In-App Support Ticket */}
+          <View style={styles.ticketCard}>
+            <View style={styles.ticketHeader}>
+              <Ionicons name="headset-outline" size={19} color={colors.primary} />
+              <Text style={styles.ticketTitle}>Escribir a soporte Schopy</Text>
             </View>
-          ) : (
-            filteredFaqs.map((faq, i) => (
-              <FAQItem key={i} question={faq.q} answer={faq.a} />
-            ))
-          )}
-        </View>
-
-        {/* Info cards */}
-        {!faqQuery && (
-          <View style={styles.section}>
-            <Text style={[styles.sectionLabel, { color: colors.text }]}>Información útil</Text>
-
-            <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <View style={styles.infoRow}>
-                <Ionicons name="time-outline" size={18} color={colors.primary} />
-                <Text style={[styles.infoText, { color: colors.text }]}>Respuesta del bot: inmediata · Agente humano: &lt;5 min</Text>
-              </View>
-              <View style={styles.infoRow}>
-                <Ionicons name="bicycle-outline" size={18} color={colors.primary} />
-                <Text style={[styles.infoText, { color: colors.text }]}>Envío gratis en pedidos ≥ RD$1,500</Text>
-              </View>
-              <View style={styles.infoRow}>
-                <Ionicons name="refresh-outline" size={18} color={colors.primary} />
-                <Text style={[styles.infoText, { color: colors.text }]}>Devoluciones gratis dentro de 30 días</Text>
-              </View>
-              <View style={styles.infoRow}>
-                <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
-                <Text style={[styles.infoText, { color: colors.text }]}>Pagos protegidos con SSL bancario</Text>
-              </View>
-            </View>
+            <TextInput
+              value={ticketMsg}
+              onChangeText={setTicketMsg}
+              placeholder="Cuéntanos tu consulta o número de orden (#SCH-...)..."
+              placeholderTextColor={colors.textMuted}
+              multiline
+              textAlignVertical="top"
+              style={styles.ticketInput}
+              maxLength={600}
+            />
+            <TouchableOpacity
+              style={styles.ticketSubmitBtn}
+              onPress={handleSendTicket}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.ticketSubmitText}>Enviar consulta</Text>
+            </TouchableOpacity>
           </View>
-        )}
-      </ScrollView>
-
-      {/* Floating chat button */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, spacing.md), borderTopColor: colors.border, backgroundColor: colors.background }]}>
-        <TouchableOpacity
-          style={[styles.chatBtn, { backgroundColor: colors.primary }]}
-          onPress={() => goChat()}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="chatbubbles" size={20} color="#fff" />
-          <Text style={styles.chatBtnText}>Hablar con soporte en línea</Text>
-        </TouchableOpacity>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-  },
-  iconBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1,
-  },
-  title: { fontSize: 17, fontWeight: '700' },
+const getStyles = (colors) =>
+  StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 12,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+      gap: 10,
+    },
+    headerLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerTextCol: {
+      flex: 1,
+    },
+    headerTitle: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    headerSub: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginTop: 1,
+    },
+    onlinePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.successSoft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    onlineDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.success,
+    },
+    onlineText: {
+      color: colors.success,
+      fontSize: 11,
+      fontWeight: '700',
+    },
 
-  // Hero
-  hero: {
-    margin: spacing.md,
-    borderRadius: radius.card,
-    padding: spacing.lg,
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  heroTitle: { color: '#fff', fontWeight: '800', fontSize: 20, marginTop: 4 },
-  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, textAlign: 'center' },
-  activeOrderBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#fff',
-    borderRadius: radius.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    marginTop: 4,
-  },
-  activeOrderText: { fontSize: 13, fontWeight: '600', flex: 1 },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: radius.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    width: '100%',
-    gap: 8,
-    marginTop: 4,
-  },
-  searchInput: { flex: 1, fontSize: 14, fontWeight: '500' },
+    content: {
+      paddingHorizontal: 20,
+      paddingTop: 16,
+      gap: 16,
+    },
+    searchPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.surface,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      minHeight: 46,
+    },
+    searchInput: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 14,
+      paddingVertical: 8,
+    },
 
-  // Sections
-  section: { paddingHorizontal: spacing.md, marginTop: spacing.lg },
-  sectionLabel: { fontSize: 16, fontWeight: '800', marginBottom: 12 },
-  faqLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  faqCount: { fontSize: 13 },
+    topicsGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      rowGap: 10,
+    },
+    topicCard: {
+      width: '48.5%',
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 16,
+      gap: 6,
+      shadowColor: colors.shadowSoft,
+      shadowOpacity: 1,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 1,
+    },
+    topicIconCircle: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 2,
+    },
+    topicTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    topicSub: {
+      color: colors.textMuted,
+      fontSize: 12,
+    },
 
-  // Quick actions grid
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  actionCard: {
-    width: '30.5%',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 14,
-    alignItems: 'center',
-    gap: 8,
-  },
-  actionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
+    faqSection: {
+      gap: 10,
+    },
+    faqHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    sectionTitle: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    ticketsLink: {
+      color: colors.primary,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+    faqCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      overflow: 'hidden',
+    },
+    faqRow: {
+      padding: 16,
+      gap: 8,
+    },
+    faqRowDivider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    faqToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    faqQuestion: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 13.5,
+      fontWeight: '700',
+      lineHeight: 19,
+    },
+    faqAnswer: {
+      color: colors.textSecondary,
+      fontSize: 12.5,
+      lineHeight: 18,
+    },
+    emptyFaqCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 20,
+      alignItems: 'center',
+      gap: 10,
+    },
+    emptyFaqText: {
+      color: colors.textMuted,
+      fontSize: 13,
+      textAlign: 'center',
+    },
+    askChatBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      borderRadius: radius.pill,
+      paddingHorizontal: 14,
+      minHeight: 38,
+    },
+    askChatText: {
+      color: colors.primaryDark,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
 
-  // No results
-  noResults: { alignItems: 'center', paddingVertical: 32, gap: 12 },
-  noResultsText: { fontSize: 14 },
-  askChatBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    borderWidth: 1, borderRadius: 50,
-    paddingHorizontal: 16, paddingVertical: 10,
-  },
-  askChatText: { fontSize: 13, fontWeight: '600' },
-
-  // Info card
-  infoCard: {
-    borderRadius: 14, borderWidth: 1,
-    padding: 16, gap: 12,
-  },
-  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  infoText: { fontSize: 13, flex: 1, lineHeight: 18 },
-
-  // Bottom
-  bottomBar: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    paddingTop: 12, paddingHorizontal: spacing.md,
-    borderTopWidth: 1,
-  },
-  chatBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    paddingVertical: 16, borderRadius: 50, gap: 10,
-  },
-  chatBtnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-});
+    ticketCard: {
+      backgroundColor: colors.primaryTint,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      padding: 16,
+      gap: 10,
+    },
+    ticketHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    ticketTitle: {
+      color: colors.text,
+      fontSize: 14.5,
+      fontWeight: '700',
+    },
+    ticketInput: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      minHeight: 84,
+      color: colors.text,
+      fontSize: 13.5,
+    },
+    ticketSubmitBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: radius.pill,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    ticketSubmitText: {
+      color: '#FFFFFF',
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
+  });
 
 export default SupportScreen;

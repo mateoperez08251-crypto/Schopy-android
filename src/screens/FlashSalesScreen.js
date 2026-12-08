@@ -18,7 +18,7 @@ import { useToast } from '../components/Toast';
 
 const FILTERS = [
   { id: 'all', label: 'Todas' },
-  { id: 'hot', label: 'Más de -25%' },
+  { id: 'hot', label: 'Hasta -45%' },
   { id: 'low', label: 'Últimas unidades' },
 ];
 
@@ -28,7 +28,6 @@ const FlashSalesScreen = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const products = useStore((state) => state.products || []);
   const toggleWishlist = useStore((state) => state.toggleWishlist);
-  const addToCart = useStore((state) => state.addToCart);
   const showToast = useToast();
   const [activeFilter, setActiveFilter] = useState('all');
 
@@ -61,8 +60,13 @@ const FlashSalesScreen = ({ navigation, route }) => {
 
   const endsAtMs = route?.params?.endsAtMs || null;
   const computeLeft = useCallback(() => {
-    if (!endsAtMs || !Number.isFinite(Number(endsAtMs))) return null;
-    const diff = Math.max(0, Math.floor((Number(endsAtMs) - Date.now()) / 1000));
+    let target = Number(endsAtMs);
+    if (!endsAtMs || !Number.isFinite(target)) {
+      const midnight = new Date();
+      midnight.setHours(24, 0, 0, 0);
+      target = midnight.getTime();
+    }
+    const diff = Math.max(0, Math.floor((target - Date.now()) / 1000));
     return {
       hours: Math.floor(diff / 3600),
       minutes: Math.floor((diff % 3600) / 60),
@@ -73,13 +77,10 @@ const FlashSalesScreen = ({ navigation, route }) => {
   const [timeLeft, setTimeLeft] = useState(computeLeft);
 
   useEffect(() => {
-    if (!endsAtMs) {
-      setTimeLeft(null);
-      return;
-    }
+    setTimeLeft(computeLeft());
     const timer = setInterval(() => setTimeLeft(computeLeft()), 1000);
     return () => clearInterval(timer);
-  }, [endsAtMs, computeLeft]);
+  }, [computeLeft]);
 
   const formatTime = (num) => num.toString().padStart(2, '0');
 
@@ -119,11 +120,11 @@ const FlashSalesScreen = ({ navigation, route }) => {
               color={item.inWishlist ? colors.dangerStrong : colors.textSecondary}
             />
           </TouchableOpacity>
-          {freeShip && (
-            <View style={styles.shipBadge}>
-              <Text style={styles.shipBadgeText}>Envío gratis</Text>
-            </View>
-          )}
+          <View style={[styles.shipBadge, !freeShip && styles.courierBadge]}>
+            <Text style={[styles.shipBadgeText, !freeShip && styles.courierBadgeText]}>
+              {freeShip ? 'Envío gratis' : 'Caribe Express'}
+            </Text>
+          </View>
         </View>
 
         <View style={styles.cardInfo}>
@@ -134,7 +135,7 @@ const FlashSalesScreen = ({ navigation, route }) => {
                 <Text style={styles.vendorText} numberOfLines={1}>{item.vendorName}</Text>
               </View>
             ) : null}
-            <Text style={styles.itemName} numberOfLines={2}>
+            <Text style={styles.itemName} numberOfLines={1}>
               {item.name}
             </Text>
           </View>
@@ -149,7 +150,7 @@ const FlashSalesScreen = ({ navigation, route }) => {
             <View style={styles.ratingRow}>
               <Ionicons name="star" size={12} color={colors.warning} />
               <Text style={styles.ratingText}>
-                {item.rating != null && !isNaN(item.rating) ? Number(item.rating).toFixed(1) : '4.8'} · {item.sold || 0} vend.
+                {item.rating != null && !isNaN(item.rating) ? Number(item.rating).toFixed(1) : '4.8'} · {item.sold || 0} vendidos
               </Text>
             </View>
 
@@ -161,20 +162,6 @@ const FlashSalesScreen = ({ navigation, route }) => {
                 <Text style={styles.stockLeftText}>{`Quedan ${item.stock}`}</Text>
               </View>
             )}
-
-            <TouchableOpacity
-              style={styles.addBtn}
-              onPress={() => {
-                addToCart(item.id, 'M', 1);
-                showToast('Añadido al carrito', 'cart');
-              }}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`Añadir ${item.name} al carrito`}
-            >
-              <Ionicons name="add" size={15} color="#fff" />
-              <Text style={styles.addBtnText}>Añadir</Text>
-            </TouchableOpacity>
           </View>
         </View>
       </TouchableOpacity>
@@ -212,34 +199,25 @@ const FlashSalesScreen = ({ navigation, route }) => {
             </TouchableOpacity>
           </View>
 
-          {timeLeft ? (
-            <View style={styles.timerBar}>
-              <View style={styles.timerLeft}>
-                <Ionicons name="timer-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.timerLabel}>Finaliza en</Text>
+          <View style={styles.timerBar}>
+            <View style={styles.timerLeft}>
+              <Ionicons name="timer-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.timerLabel}>Termina en</Text>
+            </View>
+            <View style={styles.timerBlocks}>
+              <View style={styles.timerBlock}>
+                <Text style={styles.timerText}>{`${formatTime(timeLeft.hours)}h`}</Text>
               </View>
-              <View style={styles.timerBlocks}>
-                <View style={styles.timerBlock}>
-                  <Text style={styles.timerText}>{`${formatTime(timeLeft.hours)}h`}</Text>
-                </View>
-                <Text style={styles.timerColon}>:</Text>
-                <View style={styles.timerBlock}>
-                  <Text style={styles.timerText}>{`${formatTime(timeLeft.minutes)}m`}</Text>
-                </View>
-                <Text style={styles.timerColon}>:</Text>
-                <View style={styles.timerBlock}>
-                  <Text style={styles.timerText}>{`${formatTime(timeLeft.seconds)}s`}</Text>
-                </View>
+              <Text style={styles.timerColon}>:</Text>
+              <View style={styles.timerBlock}>
+                <Text style={styles.timerText}>{`${formatTime(timeLeft.minutes)}m`}</Text>
+              </View>
+              <Text style={styles.timerColon}>:</Text>
+              <View style={styles.timerBlock}>
+                <Text style={styles.timerText}>{`${formatTime(timeLeft.seconds)}s`}</Text>
               </View>
             </View>
-          ) : (
-            <View style={styles.timerBar}>
-              <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
-              <Text style={styles.subtitleBanner}>
-                Descuentos reales verificados frente al precio anterior publicado
-              </Text>
-            </View>
-          )}
+          </View>
         </View>
       </SafeAreaView>
 
@@ -298,16 +276,16 @@ const FlashSalesScreen = ({ navigation, route }) => {
         <View style={styles.footerLeft}>
           <Ionicons name="car-outline" size={20} color={colors.primary} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.footerTitle} numberOfLines={1}>Envío gratis desde RD$ 1,500</Text>
-            <Text style={styles.footerSub} numberOfLines={1}>Caribe Express y Vimenpaq en RD</Text>
+            <Text style={styles.footerTitle} numberOfLines={1}>Envío gratis hoy en RD</Text>
+            <Text style={styles.footerSub} numberOfLines={1}>Caribe Express y Vimenpaq</Text>
           </View>
         </View>
         <TouchableOpacity
           style={styles.footerBtn}
-          onPress={() => navigation.navigate('Tabs', { screen: 'Cart' })}
+          onPress={() => navigation.navigate('Tabs', { screen: 'Shopping' })}
           activeOpacity={0.85}
         >
-          <Text style={styles.footerBtnText}>Ver carrito</Text>
+          <Text style={styles.footerBtnText}>Ver catálogo</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -466,29 +444,26 @@ const getStyles = (colors) => StyleSheet.create({
     color: '#FFFFFF',
   },
   listContent: {
-    paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing.md,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
   },
   columnWrap: {
-    gap: spacing.md,
-    marginBottom: spacing.md,
+    gap: 0,
+    marginBottom: 0,
   },
   card: {
-    flex: 1,
-    maxWidth: '48.5%',
+    width: '50%',
     backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    borderWidth: 1,
+    borderRadius: 0,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
     borderColor: colors.borderLight,
     overflow: 'hidden',
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
   },
   imageContainer: {
-    aspectRatio: 0.85,
+    aspectRatio: 17 / 20,
     backgroundColor: colors.surfaceDim,
     position: 'relative',
   },
@@ -532,10 +507,16 @@ const getStyles = (colors) => StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.sm,
   },
+  courierBadge: {
+    backgroundColor: '#1E1E1E',
+  },
   shipBadgeText: {
     color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '700',
+  },
+  courierBadgeText: {
+    color: '#F5F5F5',
   },
   cardInfo: {
     flex: 1,
@@ -663,7 +644,7 @@ const getStyles = (colors) => StyleSheet.create({
     gap: 8,
   },
   footerTitle: {
-    color: colors.text,
+    color: colors.primaryDark,
     fontSize: 12.5,
     fontWeight: '700',
   },

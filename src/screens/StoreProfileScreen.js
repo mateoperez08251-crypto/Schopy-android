@@ -1,33 +1,82 @@
-import React, { useMemo } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useMemo, useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet,
+  Share,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
+import { useTheme } from '../theme/ThemeProvider';
+import { radius } from '../theme/spacing';
+import { useToast } from '../components/Toast';
+import ProductCard from '../components/ProductCard';
 import OptimizedImage from '../components/OptimizedImage';
 import EmptyState from '../components/EmptyState';
 import { sanitizeRouteId, sanitizeRouteText } from '../utils/safeLinking';
 
-const ORANGE = '#BF4300';
-const GREEN = '#1B7A46';
-
 const StoreProfileScreen = ({ route, navigation }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
+  const showToast = useToast();
+
   const rawParams = route.params ?? {};
   const sellerId = sanitizeRouteId(rawParams.sellerId || rawParams.storeId);
-  const sellerName = sanitizeRouteText(rawParams.sellerName || rawParams.storeName, 80) || 'Tienda en Schopy';
+  const sellerName =
+    sanitizeRouteText(rawParams.sellerName || rawParams.storeName, 80) ||
+    'Tienda en Schopy';
+  const storeSubtitle = sanitizeRouteText(rawParams.storeSubtitle, 80);
+  const storeImage = typeof rawParams.storeImage === 'string' ? rawParams.storeImage : '';
   const verified = Boolean(rawParams.verified);
   const isTopStore = Boolean(rawParams.isTopStore);
+
   const products = useStore((s) => s.products || []);
   const followedStores = useStore((s) => s.followedStores || []);
   const toggleFollowStore = useStore((s) => s.toggleFollowStore);
 
+  const [query, setQuery] = useState('');
+  const [activeCat, setActiveCat] = useState('Todo');
+
   const storeProducts = useMemo(() => {
-    if (!sellerId) return products.slice(0, 10);
-    return products.filter((p) => p.vendorId === sellerId);
+    if (!sellerId) return products.slice(0, 12);
+    return products.filter(
+      (p) => p.vendorId === sellerId || p.sellerId === sellerId
+    );
   }, [products, sellerId]);
 
   const isFollowing = followedStores.some((store) =>
     typeof store === 'string' ? store === sellerId : store.id === sellerId
   );
+
+  const categories = useMemo(() => {
+    const set = new Set();
+    storeProducts.forEach((p) => {
+      if (p.category) set.add(String(p.category));
+    });
+    return ['Todo', ...Array.from(set)];
+  }, [storeProducts]);
+
+  const filteredProducts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return storeProducts.filter((p) => {
+      if (activeCat !== 'Todo' && String(p.category || '') !== activeCat) {
+        return false;
+      }
+      if (q) {
+        return (
+          String(p.name || '').toLowerCase().includes(q) ||
+          String(p.category || '').toLowerCase().includes(q) ||
+          String(p.brand || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [storeProducts, activeCat, query]);
 
   const totalSold = useMemo(
     () => storeProducts.reduce((sum, p) => sum + (Number(p.sold) || 0), 0),
@@ -35,224 +84,496 @@ const StoreProfileScreen = ({ route, navigation }) => {
   );
 
   const ratedProducts = useMemo(
-    () => storeProducts.filter((p) => p.rating != null && !isNaN(Number(p.rating)) && Number(p.rating) > 0),
+    () =>
+      storeProducts.filter(
+        (p) => p.rating != null && !Number.isNaN(Number(p.rating)) && Number(p.rating) > 0
+      ),
     [storeProducts]
   );
 
   const avgRatingText = useMemo(() => {
-    if (ratedProducts.length === 0) return '—';
+    if (ratedProducts.length === 0) return null;
     const sum = ratedProducts.reduce((acc, p) => acc + Number(p.rating), 0);
     return (sum / ratedProducts.length).toFixed(1);
   }, [ratedProducts]);
 
+  const handleToggleFollow = useCallback(() => {
+    toggleFollowStore({ id: sellerId || 'default', name: sellerName });
+    showToast(
+      isFollowing ? `Dejaste de seguir a ${sellerName}` : `Siguiendo a ${sellerName}`,
+      'info'
+    );
+  }, [toggleFollowStore, sellerId, sellerName, isFollowing, showToast]);
+
+  const handleShareStore = useCallback(async () => {
+    try {
+      await Share.share({
+        message: `Mira ${sellerName} en Schopy RD: https://schopy.app/tienda/${sellerId || ''}`,
+      });
+    } catch {
+      showToast('No se pudo compartir la tienda', 'error');
+    }
+  }, [sellerName, sellerId, showToast]);
+
   return (
-    <View style={s.safe}>
-      <SafeAreaView edges={['top']} style={s.headerSafe}>
-        <View style={s.header}>
+    <SafeAreaView edges={['top']} style={styles.safe}>
+      {/* Contextual Header sin logo */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
-            style={s.backBtn}
+            style={styles.roundBtn}
             accessibilityRole="button"
             accessibilityLabel="Volver atrás"
+            activeOpacity={0.8}
           >
-            <Ionicons name="chevron-back" size={24} color="#1A1A1A" />
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
           </TouchableOpacity>
-          <Text style={s.headerTitle} accessibilityRole="header">
-            Tienda
-          </Text>
-          <View style={s.backBtn} />
+          <View style={styles.headerTextCol}>
+            <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
+              {sellerName}
+            </Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              República Dominicana · Envío 24h
+            </Text>
+          </View>
         </View>
-      </SafeAreaView>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <View style={s.hero}>
-          <OptimizedImage
-            uri="https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&q=80&w=800"
-            alt={`Portada de la tienda ${sellerName}`}
-            width={800}
-            style={s.heroBanner}
-          />
-          <View style={s.storeContent}>
-            <View style={s.storeRow}>
-              <View style={s.avatar}>
-                <Ionicons name="storefront" size={32} color={ORANGE} />
-                {verified && (
-                  <View style={s.verifiedBadgeSmall}>
-                    <Ionicons name="checkmark-circle" size={14} color={GREEN} />
-                  </View>
-                )}
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={s.storeName}>{sellerName}</Text>
-                  {verified && <Ionicons name="checkmark-circle" size={16} color="#0056B3" />}
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.chatHeaderBtn}
+            onPress={() =>
+              navigation.navigate('VendorChat', {
+                vendorId: sellerId || 'default',
+                vendorName: sellerName,
+                productName: 'productos en general',
+              })
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Chatear con la tienda"
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={19}
+              color={colors.primary}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.roundBtn}
+            onPress={handleShareStore}
+            accessibilityRole="button"
+            accessibilityLabel="Compartir tienda"
+            activeOpacity={0.8}
+          >
+            <Ionicons name="share-outline" size={19} color={colors.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 20 }}
+      >
+        {/* Storefront Identity Card */}
+        <View style={styles.identityCard}>
+          <View style={styles.identityTopRow}>
+            <View style={styles.identityLeft}>
+              {storeImage ? (
+                <OptimizedImage
+                  uri={storeImage}
+                  alt={sellerName}
+                  width={120}
+                  style={styles.storeAvatarImg}
+                />
+              ) : (
+                <View style={styles.storeAvatarFallback}>
+                  <Ionicons name="storefront-outline" size={26} color={colors.primary} />
                 </View>
-                <View style={s.metaRow}>
+              )}
+
+              <View style={styles.identityTextCol}>
+                <View style={styles.badgesRow}>
                   {isTopStore && (
-                    <View style={s.starBadge}>
-                      <Ionicons name="star" size={10} color="#fff" />
-                      <Text style={s.starBadgeText}>Tienda destacada</Text>
+                    <View style={styles.topStoreBadge}>
+                      <Text style={styles.topStoreText}>¡TIENDA DURA!</Text>
                     </View>
                   )}
-                  <Text style={s.metaText}>República Dominicana</Text>
+                  {verified && (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={16}
+                      color={colors.success}
+                    />
+                  )}
                 </View>
-              </View>
-            </View>
-
-            <View style={s.statsRow}>
-              <View style={s.statBox}>
-                <Text style={s.statVal}>{avgRatingText}</Text>
-                <Text style={s.statLabel}>Calificación</Text>
-              </View>
-              <View style={s.statDivider} />
-              <View style={s.statBox}>
-                <Text style={s.statVal}>{totalSold}</Text>
-                <Text style={s.statLabel}>Ventas</Text>
-              </View>
-              <View style={s.statDivider} />
-              <View style={s.statBox}>
-                <Text style={s.statVal}>{storeProducts.length}</Text>
-                <Text style={s.statLabel}>Artículos</Text>
-              </View>
-            </View>
-
-            <View style={s.actionRow}>
-              <TouchableOpacity
-                style={[
-                  s.followBtn,
-                  isFollowing && { backgroundColor: '#EFECE8', borderWidth: 1, borderColor: '#B8B0A8' },
-                ]}
-                onPress={() => toggleFollowStore({ id: sellerId || 'default', name: sellerName })}
-                accessibilityRole="button"
-              >
-                <Ionicons
-                  name={isFollowing ? 'heart' : 'heart-outline'}
-                  size={18}
-                  color={isFollowing ? '#4A4A4A' : '#fff'}
-                />
-                <Text style={[s.followText, isFollowing && { color: '#1F1F1F' }]}>
-                  {isFollowing ? 'Dejar de seguir' : 'Seguir'}
+                <Text style={styles.storeBio} numberOfLines={2}>
+                  {storeSubtitle || 'Tienda verificada en República Dominicana'}
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={s.chatBtn}
-                onPress={() =>
-                  navigation.navigate('VendorChat', {
-                    vendorId: sellerId || 'default',
-                    vendorName: sellerName,
-                    productName: 'productos en general',
-                  })
-                }
-                accessibilityRole="button"
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.followBtn, isFollowing && styles.followBtnActive]}
+              onPress={handleToggleFollow}
+              accessibilityRole="button"
+              activeOpacity={0.85}
+            >
+              <Ionicons
+                name={isFollowing ? 'checkmark' : 'add'}
+                size={16}
+                color={isFollowing ? colors.text : '#FFFFFF'}
+              />
+              <Text
+                style={[styles.followBtnText, isFollowing && styles.followBtnTextActive]}
               >
-                <Ionicons name="chatbubble-ellipses-outline" size={18} color={ORANGE} />
-                <Text style={s.chatBtnText}>Chat</Text>
-              </TouchableOpacity>
+                {isFollowing ? 'Siguiendo' : 'Seguir'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* 3-Column Metrics Strip (solo datos reales) */}
+          <View style={styles.metricsRow}>
+            <View style={styles.metricCell}>
+              <Text style={styles.metricValue}>
+                {verified ? 'Verificada' : 'Activa'}
+              </Text>
+              <Text style={styles.metricLabel}>Tienda oficial RD</Text>
+            </View>
+
+            <View style={styles.metricCell}>
+              <Text style={[styles.metricValue, { color: colors.success }]}>
+                {avgRatingText ? `${avgRatingText} ★` : `${totalSold}`}
+              </Text>
+              <Text style={styles.metricLabel}>
+                {avgRatingText ? 'Calificación' : 'Ventas'}
+              </Text>
+            </View>
+
+            <View style={styles.metricCell}>
+              <Text style={styles.metricValue}>{storeProducts.length}</Text>
+              <Text style={styles.metricLabel}>Artículos</Text>
             </View>
           </View>
         </View>
 
-        <View style={s.trustRow}>
-          <View style={s.trustItem}>
-            <Ionicons name="shield-checkmark" size={16} color={GREEN} />
-            <Text style={s.trustText}>Compra protegida</Text>
+        {/* Search in Store & Dynamic Category Chips */}
+        <View style={styles.filterBlock}>
+          <View style={styles.searchPill}>
+            <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={`Buscar en ${sellerName}...`}
+              placeholderTextColor={colors.textMuted}
+              style={styles.searchInput}
+              returnKeyType="search"
+            />
+            {query.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setQuery('')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close-circle" size={17} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
           </View>
-          <View style={s.trustItem}>
-            <Ionicons name="rocket" size={16} color={GREEN} />
-            <Text style={s.trustText}>Envío rastreable</Text>
-          </View>
-          <View style={s.trustItem}>
-            <Ionicons name="refresh" size={16} color={GREEN} />
-            <Text style={s.trustText}>Ley 358-05</Text>
-          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsRow}
+          >
+            {categories.map((cat) => {
+              const active = activeCat === cat;
+              const label =
+                cat === 'Todo' ? `Todo (${storeProducts.length})` : cat;
+              return (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.chip, active && styles.chipActive]}
+                  onPress={() => setActiveCat(cat)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
-        <Text style={s.sectionTitle}>Productos de esta tienda ({storeProducts.length})</Text>
-        {storeProducts.length === 0 ? (
-          <View style={{ paddingHorizontal: 16 }}>
+        {/* Edge-to-Edge 2-Column Store Catalog */}
+        {filteredProducts.length === 0 ? (
+          <View style={styles.emptyWrap}>
             <EmptyState
               icon="storefront-outline"
-              title="Sin productos publicados"
-              subtitle="Esta tienda aún no tiene artículos activos en el catálogo."
+              title="Sin productos en esta vista"
+              subtitle="Prueba otra categoría o limpia tu búsqueda dentro de la tienda."
             />
           </View>
         ) : (
-          <View style={s.grid}>
-            {storeProducts.map((p) => (
-              <TouchableOpacity
-                key={p.id}
-                style={s.card}
-                activeOpacity={0.9}
-                onPress={() => navigation.push('Detail', { id: p.id })}
-              >
-                <OptimizedImage
-                  uri={p.imageUrl || p.image}
-                  alt={p.name || 'Producto de tienda'}
-                  width={360}
-                  style={s.cardImg}
+          <View style={styles.edgeGrid}>
+            {filteredProducts.map((p) => (
+              <View key={p.id} style={styles.edgeCell}>
+                <ProductCard
+                  product={p}
+                  edgeToEdge={true}
+                  onPress={() => navigation.push('Detail', { id: p.id })}
                 />
-                <View style={{ padding: 6 }}>
-                  <Text style={s.cardName} numberOfLines={2}>
-                    {p.name}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                    {[1, 2, 3, 4, 5].map((i) => (
-                      <Ionicons
-                        key={i}
-                        name="star"
-                        size={9}
-                        color={i <= Math.round(Number(p.rating) || 0) ? '#9E5A00' : '#D8D2CC'}
-                      />
-                    ))}
-                    <Text style={{ fontSize: 10, color: '#595959' }}>{p.sold || 0} vend.</Text>
-                  </View>
-                  <Text style={s.cardPrice}>RD${Number(p.price || 0).toFixed(2)}</Text>
-                </View>
-              </TouchableOpacity>
+              </View>
             ))}
           </View>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 };
 
-const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#fff' },
-  headerSafe: { backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E2DDD7' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 50, paddingHorizontal: 12 },
-  backBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: '#1F1F1F' },
-  hero: { backgroundColor: '#fff' },
-  heroBanner: { width: '100%', height: 120, backgroundColor: '#EDE9E4' },
-  storeContent: { padding: 16, marginTop: -30 },
-  storeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  avatar: { width: 70, height: 70, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#fff', elevation: 4 },
-  verifiedBadgeSmall: { position: 'absolute', bottom: -4, right: -4, backgroundColor: '#fff', borderRadius: 10 },
-  storeName: { fontSize: 20, fontWeight: '900', color: '#1F1F1F' },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  starBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#5B3FD9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  starBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800', marginLeft: 4 },
-  metaText: { fontSize: 12, color: '#595959' },
-  statsRow: { flexDirection: 'row', backgroundColor: '#F5F6F7', borderRadius: 12, padding: 12, marginTop: 20 },
-  statBox: { flex: 1, alignItems: 'center' },
-  statVal: { fontSize: 16, fontWeight: '900', color: '#1F1F1F' },
-  statLabel: { fontSize: 11, color: '#595959', marginTop: 2 },
-  statDivider: { width: 1, backgroundColor: '#DEDAD4', marginVertical: 4 },
-  actionRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
-  followBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: ORANGE, borderRadius: 12, height: 44 },
-  followText: { color: '#fff', fontWeight: '800', fontSize: 14 },
-  chatBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#fff', borderRadius: 12, height: 44, borderWidth: 1.5, borderColor: ORANGE },
-  chatBtnText: { color: ORANGE, fontWeight: '800', fontSize: 14 },
-  trustRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#E2DDD7' },
-  trustItem: { alignItems: 'center', gap: 4 },
-  trustText: { fontSize: 11, color: '#1F1F1F', fontWeight: '700' },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#1F1F1F', padding: 12, paddingBottom: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, gap: 8 },
-  card: { width: '48%', backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#E2DDD7', overflow: 'hidden' },
-  cardImg: { width: '100%', aspectRatio: 1, backgroundColor: '#F5F2EF' },
-  cardName: { fontSize: 12, color: '#1F1F1F', fontWeight: '600', minHeight: 30 },
-  cardPrice: { fontSize: 14, color: ORANGE, fontWeight: '800', marginTop: 2 },
-});
+const getStyles = (colors) =>
+  StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 10,
+      gap: 10,
+    },
+    headerLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    roundBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    chatHeaderBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerTextCol: {
+      flex: 1,
+    },
+    headerTitle: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '700',
+    },
+    headerSub: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginTop: 1,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+
+    identityCard: {
+      marginHorizontal: 20,
+      marginTop: 4,
+      backgroundColor: colors.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: colors.borderLight,
+      padding: 16,
+      gap: 14,
+      shadowColor: colors.shadowSoft,
+      shadowOpacity: 1,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 1,
+    },
+    identityTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    identityLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    storeAvatarImg: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceDim,
+    },
+    storeAvatarFallback: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.primaryEdge,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    identityTextCol: {
+      flex: 1,
+      gap: 4,
+    },
+    badgesRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    topStoreBadge: {
+      backgroundColor: colors.purple,
+      borderRadius: radius.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    topStoreText: {
+      color: '#FFFFFF',
+      fontSize: 10,
+      fontWeight: '700',
+    },
+    storeBio: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 16,
+    },
+    followBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: colors.primary,
+      borderRadius: radius.pill,
+      paddingHorizontal: 14,
+      minHeight: 36,
+    },
+    followBtnActive: {
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    followBtnText: {
+      color: '#FFFFFF',
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+    followBtnTextActive: {
+      color: colors.text,
+    },
+    metricsRow: {
+      flexDirection: 'row',
+      gap: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+      paddingTop: 12,
+    },
+    metricCell: {
+      flex: 1,
+      backgroundColor: colors.surfaceDim,
+      borderRadius: 10,
+      paddingHorizontal: 8,
+      paddingVertical: 8,
+      alignItems: 'center',
+      gap: 2,
+    },
+    metricValue: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    metricLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      textAlign: 'center',
+    },
+
+    filterBlock: {
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      gap: 10,
+    },
+    searchPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.surface,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      minHeight: 44,
+    },
+    searchInput: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 13.5,
+      paddingVertical: 8,
+    },
+    chipsRow: {
+      gap: 8,
+    },
+    chip: {
+      paddingHorizontal: 14,
+      minHeight: 34,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    chipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    chipText: {
+      color: colors.textSecondary,
+      fontSize: 12.5,
+      fontWeight: '600',
+    },
+    chipTextActive: {
+      color: '#FFFFFF',
+      fontWeight: '700',
+    },
+
+    emptyWrap: {
+      paddingHorizontal: 20,
+      paddingTop: 10,
+    },
+    edgeGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 0,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+    },
+    edgeCell: {
+      width: '50%',
+    },
+  });
 
 export default StoreProfileScreen;

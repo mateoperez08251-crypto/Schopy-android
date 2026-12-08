@@ -6,11 +6,16 @@ import { auth } from '../config/firebaseConfig';
 import { useStore } from '../store/useStore';
 import { submitProductReviewApi } from '../middleware/apiMiddleware';
 import { sanitize } from '../middleware/security';
+import { useTheme } from '../theme/ThemeProvider';
 
 const { height } = Dimensions.get('window');
+const QUICK_TAGS = ['Entrega rápida', 'Buena calidad', 'Talla exacta', 'Bien empacado'];
 
 const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, product }) => {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => getStyles(colors, isDark), [colors, isDark]);
   const insets = useSafeAreaInsets();
+  const [selectedTags, setSelectedTags] = useState([]);
   const [likesMap, setLikesMap] = useState({});
   const [repliesMap, setRepliesMap] = useState({});
   const [replyingTo, setReplyingTo] = useState(null);
@@ -82,11 +87,20 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
 
       setNewRating(0);
       setNewComment('');
+      setSelectedTags([]);
       alert('¡Gracias por tu reseña!');
     } catch (err) {
       alert('Hubo un error al enviar la reseña.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleToggleTag = (tag) => {
+    const exists = selectedTags.includes(tag);
+    setSelectedTags(prev => (exists ? prev.filter(t => t !== tag) : [...prev, tag]));
+    if (!exists && !newComment.includes(tag)) {
+      setNewComment(prev => (prev.trim() ? `${prev.trim()} · ${tag}` : tag));
     }
   };
 
@@ -101,9 +115,12 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
           </View>
           
           <View style={styles.header}>
-            <Text style={styles.title}>Reseñas de clientes</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color="#111" />
+            <View>
+              <Text style={styles.title}>Reseñas de clientes</Text>
+              <Text style={styles.subtitle}>{totalCount} opiniones verificadas</Text>
+            </View>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Cerrar reseñas">
+              <Ionicons name="close" size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
 
@@ -114,7 +131,7 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
                 <Text style={styles.bigScore}>{avgRating.toFixed(1)}</Text>
                 <View style={styles.starsRow}>
                   {[1,2,3,4,5].map(i => (
-                    <Ionicons key={i} name="star" size={14} color={i <= Math.round(avgRating) ? "#FFB800" : "#EEE"} />
+                    <Ionicons key={i} name="star" size={14} color={i <= Math.round(avgRating) ? colors.warning : colors.border} />
                   ))}
                 </View>
                 <Text style={styles.totalCount}>{totalCount} reseñas</Text>
@@ -150,13 +167,28 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
                 <View style={styles.writeStarsRow}>
                   {[1, 2, 3, 4, 5].map((i) => (
                     <TouchableOpacity key={i} onPress={() => setNewRating(i)}>
-                      <Ionicons name={newRating >= i ? "star" : "star-outline"} size={28} color="#FFB800" />
+                      <Ionicons name={newRating >= i ? "star" : "star-outline"} size={28} color={colors.warning} />
                     </TouchableOpacity>
                   ))}
+                </View>
+                <View style={styles.tagsRow}>
+                  {QUICK_TAGS.map((tag) => {
+                    const active = selectedTags.includes(tag);
+                    return (
+                      <TouchableOpacity
+                        key={tag}
+                        style={[styles.tagChip, active && styles.tagChipActive]}
+                        onPress={() => handleToggleTag(tag)}
+                      >
+                        <Text style={[styles.tagChipText, active && styles.tagChipTextActive]}>{tag}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
                 <TextInput
                   style={styles.writeInput}
                   placeholder="Comparte tu opinión sobre este producto..."
+                  placeholderTextColor={colors.textMuted}
                   multiline
                   value={newComment}
                   onChangeText={setNewComment}
@@ -209,9 +241,9 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
                     <Ionicons 
                       name={likesMap[r.id] ? "thumbs-up" : "thumbs-up-outline"} 
                       size={14} 
-                      color={likesMap[r.id] ? colors?.primary || "#FF6B00" : "#666"} 
+                      color={likesMap[r.id] ? colors.primary : colors.textMuted} 
                     />
-                    <Text style={[styles.helpfulText, likesMap[r.id] && { color: colors?.primary || "#FF6B00" }]}>
+                    <Text style={[styles.helpfulText, likesMap[r.id] && { color: colors.primary }]}>
                       Útil {likesMap[r.id] > 0 ? `(${likesMap[r.id]})` : ''}
                     </Text>
                   </TouchableOpacity>
@@ -268,62 +300,68 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
   );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (colors, isDark) => StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 30, borderTopRightRadius: 30, maxHeight: height * 0.85 },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15, 23, 42, 0.52)' },
+  sheet: { backgroundColor: colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: height * 0.88 },
   handleContainer: { alignItems: 'center', paddingTop: 12, paddingBottom: 4 },
-  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#E0E0E0' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 12 },
-  title: { fontSize: 18, fontWeight: '800', color: '#111' },
-  closeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center' },
-  scroll: { padding: 24, paddingTop: 10 },
-  summaryBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F9F9F9', padding: 20, borderRadius: 20, marginBottom: 20 },
-  scoreCol: { alignItems: 'center', paddingRight: 20, borderRightWidth: 1, borderRightColor: '#EEE' },
-  bigScore: { fontSize: 44, fontWeight: '800', color: '#111', lineHeight: 48 },
+  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
+  title: { fontSize: 18, fontWeight: '800', color: colors.text },
+  subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  closeBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceDim, borderWidth: 1, borderColor: colors.borderLight, alignItems: 'center', justifyContent: 'center' },
+  scroll: { padding: 20, paddingTop: 14 },
+  summaryBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderLight, padding: 18, borderRadius: 24, marginBottom: 18 },
+  scoreCol: { alignItems: 'center', paddingRight: 18, borderRightWidth: 1, borderRightColor: colors.borderLight },
+  bigScore: { fontSize: 40, fontWeight: '900', color: colors.text, lineHeight: 44 },
   starsRow: { flexDirection: 'row', marginVertical: 4 },
-  totalCount: { fontSize: 12, color: '#666', fontWeight: '500' },
-  barsCol: { flex: 1, paddingLeft: 20 },
+  totalCount: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
+  barsCol: { flex: 1, paddingLeft: 18 },
   barRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  barLabel: { width: 10, fontSize: 11, fontWeight: '700', color: '#444' },
-  barBg: { flex: 1, height: 6, backgroundColor: '#EEE', borderRadius: 3, overflow: 'hidden' },
-  barFill: { height: '100%', backgroundColor: '#FFB800', borderRadius: 3 },
-  barPercent: { width: 30, fontSize: 10, color: '#999', textAlign: 'right', marginLeft: 8 },
-  divider: { height: 1, backgroundColor: '#EEE', marginBottom: 20 },
-  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  listTitle: { fontSize: 16, fontWeight: '800', color: '#111' },
-  sortBadge: { backgroundColor: '#F0F0F0', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-  sortText: { fontSize: 11, fontWeight: '600', color: '#666' },
-  reviewCard: { marginBottom: 24, borderBottomWidth: 1, borderBottomColor: '#F5F5F5', paddingBottom: 20 },
+  barLabel: { width: 10, fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  barBg: { flex: 1, height: 6, backgroundColor: colors.surfaceDim, borderRadius: 3, overflow: 'hidden' },
+  barFill: { height: '100%', backgroundColor: colors.warning, borderRadius: 3 },
+  barPercent: { width: 32, fontSize: 10, color: colors.textMuted, textAlign: 'right', marginLeft: 8 },
+  divider: { height: 1, backgroundColor: colors.borderLight, marginBottom: 18 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  listTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
+  sortBadge: { backgroundColor: colors.surfaceDim, borderWidth: 1, borderColor: colors.borderLight, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 50 },
+  sortText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
+  reviewCard: { marginBottom: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderLight, borderRadius: 20, padding: 16 },
   reviewHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surfaceDim, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   userMeta: { flex: 1 },
-  userName: { fontSize: 14, fontWeight: '700', color: '#111' },
-  reviewDate: { fontSize: 11, color: '#999', marginTop: 1 },
+  userName: { fontSize: 14, fontWeight: '700', color: colors.text },
+  reviewDate: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
   cardStars: { flexDirection: 'row', gap: 2 },
   verifiedTag: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 },
-  verifiedTagText: { fontSize: 11, color: '#1E8F24', fontWeight: '700' },
-  variantText: { fontSize: 12, color: '#666', marginBottom: 6, fontStyle: 'italic' },
-  reviewText: { fontSize: 14, color: '#333', lineHeight: 22 },
+  verifiedTagText: { fontSize: 11, color: colors.success, fontWeight: '700' },
+  variantText: { fontSize: 12, color: colors.textMuted, marginBottom: 6, fontStyle: 'italic' },
+  reviewText: { fontSize: 14, color: colors.textSecondary, lineHeight: 21 },
   helpfulRow: { flexDirection: 'row', marginTop: 12, gap: 16 },
   helpfulBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  helpfulText: { fontSize: 12, color: '#666', fontWeight: '600' },
+  helpfulText: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
   repliesList: { marginTop: 12, paddingLeft: 12 },
   replyItem: { flexDirection: 'row', marginBottom: 8 },
-  replyLine: { width: 2, backgroundColor: '#EEE', marginRight: 10, borderRadius: 1 },
-  replyBubble: { flex: 1, backgroundColor: '#F5F7FA', padding: 10, borderRadius: 12 },
-  replyUser: { fontSize: 11, fontWeight: '800', color: '#111', marginBottom: 2 },
-  replyText: { fontSize: 12, color: '#444', lineHeight: 16 },
+  replyLine: { width: 2, backgroundColor: colors.border, marginRight: 10, borderRadius: 1 },
+  replyBubble: { flex: 1, backgroundColor: colors.surfaceDim, padding: 10, borderRadius: 12 },
+  replyUser: { fontSize: 11, fontWeight: '800', color: colors.text, marginBottom: 2 },
+  replyText: { fontSize: 12, color: colors.textSecondary, lineHeight: 16 },
   replyInputRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 10 },
-  replyInput: { flex: 1, backgroundColor: '#F0F2F5', paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20, fontSize: 13 },
-  sendReplyBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#FF6B00', alignItems: 'center', justifyContent: 'center' },
-  writeReviewContainer: { backgroundColor: '#F9F9F9', padding: 20, borderRadius: 20, marginBottom: 20, borderWidth: 1, borderColor: '#EEE' },
-  writeReviewTitle: { fontSize: 16, fontWeight: '800', color: '#111', marginBottom: 12 },
-  writeStarsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  writeInput: { backgroundColor: '#FFF', borderWidth: 1, borderColor: '#DDD', borderRadius: 12, padding: 12, minHeight: 80, textAlignVertical: 'top', fontSize: 14, marginBottom: 12 },
-  submitBtn: { backgroundColor: '#FF6B00', paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
-  submitBtnDisabled: { backgroundColor: '#FFB380' },
-  submitBtnText: { color: '#FFF', fontSize: 14, fontWeight: '700' },
+  replyInput: { flex: 1, backgroundColor: colors.surfaceDim, color: colors.text, borderWidth: 1, borderColor: colors.borderLight, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 50, fontSize: 13 },
+  sendReplyBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  writeReviewContainer: { backgroundColor: colors.surface, padding: 18, borderRadius: 24, marginBottom: 18, borderWidth: 1, borderColor: colors.borderLight },
+  writeReviewTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 10 },
+  writeStarsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  tagChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 50, backgroundColor: colors.surfaceDim, borderWidth: 1, borderColor: colors.border },
+  tagChipActive: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
+  tagChipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+  tagChipTextActive: { color: colors.primary, fontWeight: '700' },
+  writeInput: { backgroundColor: colors.surfaceDim, color: colors.text, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 12, minHeight: 80, textAlignVertical: 'top', fontSize: 14, marginBottom: 12 },
+  submitBtn: { backgroundColor: colors.primary, minHeight: 48, borderRadius: 50, alignItems: 'center', justifyContent: 'center' },
+  submitBtnDisabled: { opacity: 0.45 },
+  submitBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
 });
 
 export default ReviewsModal;

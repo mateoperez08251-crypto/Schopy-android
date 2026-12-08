@@ -25,7 +25,7 @@ const CategoryChipsRow = React.memo(({ active, onChange }) => {
 });
 
 const styles = StyleSheet.create({
-  row: { paddingVertical: 4, paddingRight: 8 },
+  row: { paddingVertical: 4, paddingHorizontal: 20 },
 });
 
 export default CategoryChipsRow;

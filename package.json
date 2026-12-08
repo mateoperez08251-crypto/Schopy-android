@@ -20,6 +20,7 @@
     "scan:memory": "node scripts/scan-memory-dump.js"
   },
   "dependencies": {
+    "@expo-google-fonts/dm-sans": "^0.4.2",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo/metro-runtime": "~56.0.14",
     "@expo/vector-icons": "^15.0.3",

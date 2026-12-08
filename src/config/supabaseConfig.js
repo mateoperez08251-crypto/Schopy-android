@@ -16,6 +16,39 @@ const SUPABASE_TIMEOUT_MS = 12_000;
 const _inFlightGetRequests = new Map();
 
 /**
+ * Convierte Headers, pares [k, v] u objeto plano a un objeto Record<string, string>
+ * para compatibilidad con Expo 56 NativeRequest.start en Android.
+ */
+function normalizeHeaders(rawHeaders) {
+  const out = {};
+  if (!rawHeaders) return out;
+  if (typeof rawHeaders.forEach === 'function') {
+    rawHeaders.forEach((value, key) => {
+      if (key != null && value != null && typeof value !== 'object') {
+        out[String(key)] = String(value);
+      }
+    });
+    return out;
+  }
+  if (Array.isArray(rawHeaders)) {
+    for (const entry of rawHeaders) {
+      if (Array.isArray(entry) && entry.length >= 2 && entry[0] != null && entry[1] != null && typeof entry[1] !== 'object') {
+        out[String(entry[0])] = String(entry[1]);
+      }
+    }
+    return out;
+  }
+  if (typeof rawHeaders === 'object') {
+    for (const [key, value] of Object.entries(rawHeaders)) {
+      if (value != null && typeof value !== 'object') {
+        out[key] = String(value);
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Fetch resiliente para Supabase: añade timeout (12s), cabecera W3C traceparent
  * y deduplica peticiones GET idénticas concurrentes (clonando la Response).
  */
@@ -26,7 +59,7 @@ const resilientSupabaseFetch = async (input, init = {}) => {
 
   if (dedupeKey && _inFlightGetRequests.has(dedupeKey)) {
     const sharedResp = await _inFlightGetRequests.get(dedupeKey);
-    return sharedResp.clone();
+    return typeof sharedResp?.clone === 'function' ? sharedResp.clone() : sharedResp;
   }
 
   const runFetch = async () => {
@@ -46,7 +79,7 @@ const resilientSupabaseFetch = async (input, init = {}) => {
 
     const trace = createTraceparent();
     const headers = {
-      ...(init?.headers || {}),
+      ...normalizeHeaders(init?.headers),
       traceparent: trace.header,
     };
 
@@ -74,7 +107,7 @@ const resilientSupabaseFetch = async (input, init = {}) => {
   _inFlightGetRequests.set(dedupeKey, promise);
 
   const resp = await promise;
-  return resp.clone();
+  return typeof resp?.clone === 'function' ? resp.clone() : resp;
 };
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {

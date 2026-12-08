@@ -1,22 +1,21 @@
-import React, { useRef } from 'react';
-import { View, Text, Image, TouchableOpacity, Animated, StyleSheet } from 'react-native';
+import React, { useRef, useMemo } from 'react';
+import { View, Text, TouchableOpacity, Animated, StyleSheet } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from "../theme/ThemeProvider";
-import { radius, spacing } from '../theme/spacing';
+import { useTheme } from '../theme/ThemeProvider';
 import { useStore } from '../store/useStore';
 import OptimizedImage from './OptimizedImage';
 
-const CartItem = ({ item, onToggle }) => {
-  const {
-    colors: colors
-  } = useTheme();
-
-  const styles = getStyles(colors);
+const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const swipeRef = useRef(null);
   const updateCartQty = useStore((s) => s.updateCartQty);
   const removeFromCart = useStore((s) => s.removeFromCart);
+
+  const hasStrike =
+    item.originalPrice && Number(item.originalPrice) > Number(item.price || 0);
 
   const renderRight = (progress) => {
     const scale = progress.interpolate({
@@ -34,7 +33,7 @@ const CartItem = ({ item, onToggle }) => {
         activeOpacity={0.85}
       >
         <Animated.View style={{ transform: [{ scale }] }}>
-          <Ionicons name="trash-outline" size={24} color="#fff" />
+          <Ionicons name="trash-outline" size={22} color="#fff" />
         </Animated.View>
       </TouchableOpacity>
     );
@@ -45,67 +44,106 @@ const CartItem = ({ item, onToggle }) => {
       ref={swipeRef}
       renderRightActions={renderRight}
       overshootRight={false}
-      containerStyle={styles.swipeContainer}
+      containerStyle={[styles.swipeContainer, showDivider && styles.itemDivider]}
     >
       <View style={[styles.row, !item.isSelected && styles.rowUnselected]}>
-        {/* Checkbox */}
-        <TouchableOpacity 
-          style={[styles.checkbox, item.isSelected && styles.checkboxActive]} 
+        <TouchableOpacity
+          style={[styles.checkbox, item.isSelected && styles.checkboxActive]}
           onPress={onToggle}
           activeOpacity={0.7}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: !!item.isSelected }}
+          accessibilityLabel={`Seleccionar ${item.name}`}
         >
-          {item.isSelected && <Ionicons name="checkmark" size={14} color="#fff" />}
+          {item.isSelected && <Ionicons name="checkmark" size={12} color="#fff" />}
         </TouchableOpacity>
 
-        {(item.imageUrl || item.image) ? (
-          <OptimizedImage
-            uri={item.imageUrl || item.image}
-            alt={item.name || 'Producto en carrito'}
-            width={240}
-            style={[styles.thumb, !item.isSelected && { opacity: 0.6 }]}
-          />
-        ) : (
-          <View style={[styles.thumb, { backgroundColor: '#eee' }, !item.isSelected && { opacity: 0.6 }]} />
-        )}
-        
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={onOpenDetail}
+          disabled={!onOpenDetail}
+          style={styles.thumbWrap}
+        >
+          {item.imageUrl || item.image ? (
+            <OptimizedImage
+              uri={item.imageUrl || item.image}
+              alt={item.name || 'Producto en carrito'}
+              width={240}
+              style={[styles.thumb, !item.isSelected && { opacity: 0.6 }]}
+            />
+          ) : (
+            <View
+              style={[
+                styles.thumb,
+                { backgroundColor: colors.surfaceDim },
+                !item.isSelected && { opacity: 0.6 },
+              ]}
+            />
+          )}
+        </TouchableOpacity>
+
         <View style={styles.info}>
           <View style={styles.topLine}>
-            <Text style={styles.sku}>#SKU-{item.id.slice(-6).toUpperCase()}</Text>
+            <Text
+              style={[styles.name, !item.isSelected && { color: colors.textMuted }]}
+              numberOfLines={1}
+            >
+              {item.name}
+            </Text>
             <TouchableOpacity
               style={styles.trashBtn}
               onPress={() => removeFromCart(item.id, item.size)}
               hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Eliminar ${item.name}`}
             >
-              <Ionicons name="trash-outline" size={16} color={colors.dangerStrong} />
+              <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
-          
-          <Text style={[styles.name, !item.isSelected && { color: colors.textMuted }]} numberOfLines={1}>{item.name}</Text>
-          <View style={styles.variantTag}>
-            <Text style={styles.size}>Talla: {item.size}</Text>
-            {item.color && (
-              <View style={[styles.colorDot, { backgroundColor: item.color }]} />
-            )}
+
+          <View style={styles.variantPillRow}>
+            <View style={styles.variantPill}>
+              <Text style={styles.variantPillText}>
+                {item.size ? `Talla ${item.size} (RD)` : 'Única (RD)'}
+              </Text>
+            </View>
           </View>
 
           <View style={styles.bottomLine}>
-            <Text style={[styles.price, !item.isSelected && { color: colors.textMuted }]}>RD${item.price.toLocaleString()}</Text>
-            
+            <View style={styles.priceRow}>
+              <Text style={[styles.price, !item.isSelected && { color: colors.textMuted }]}>
+                {`RD$ ${Number(item.price || 0).toLocaleString('en-US', {
+                  maximumFractionDigits: 2,
+                })}`}
+              </Text>
+              {hasStrike ? (
+                <Text style={styles.strikePrice}>
+                  {`RD$ ${Number(item.originalPrice).toLocaleString('en-US', {
+                    maximumFractionDigits: 2,
+                  })}`}
+                </Text>
+              ) : null}
+            </View>
+
             <View style={styles.qtyRow}>
               <TouchableOpacity
                 style={styles.qtyBtn}
                 onPress={() => updateCartQty(item.id, item.size, -1)}
                 hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Disminuir cantidad"
               >
-                <Ionicons name="remove" size={14} color={colors.text} />
+                <Ionicons name="remove" size={16} color={colors.text} />
               </TouchableOpacity>
               <Text style={styles.qty}>{item.quantity}</Text>
               <TouchableOpacity
-                style={[styles.qtyBtn, styles.qtyBtnPlus]}
+                style={styles.qtyBtn}
                 onPress={() => updateCartQty(item.id, item.size, 1)}
                 hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Aumentar cantidad"
               >
-                <Ionicons name="add" size={14} color="#fff" />
+                <Ionicons name="add" size={16} color={colors.text} />
               </TouchableOpacity>
             </View>
           </View>
@@ -115,97 +153,154 @@ const CartItem = ({ item, onToggle }) => {
   );
 };
 
-const getStyles = colors => StyleSheet.create({
-  swipeContainer: {
-    borderRadius: radius.card,
-    marginBottom: spacing.md,
-    backgroundColor: colors.danger,
-    overflow: 'hidden',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: spacing.sm,
-    gap: spacing.sm,
-  },
-  rowUnselected: {
-    backgroundColor: colors.background,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: colors.borderStrong,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 4,
-  },
-  checkboxActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  thumb: {
-    width: 80,
-    height: 80,
-    borderRadius: radius.md,
-    backgroundColor: colors.background,
-  },
-  info: { flex: 1, paddingRight: 4 },
-  topLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sku: { color: colors.textMuted, fontSize: 10, fontWeight: '600', letterSpacing: 0.5 },
-  trashBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.dangerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  name: { color: colors.text, fontWeight: '700', fontSize: 14, marginTop: 1 },
-  variantTag: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  size: { color: colors.textSecondary, fontSize: 12, fontWeight: '500' },
-  colorDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 0.5, borderColor: colors.borderStrong },
-  bottomLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  price: { color: colors.text, fontWeight: '800', fontSize: 15 },
-  qtyRow: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    backgroundColor: colors.background, 
-    borderRadius: 8, 
-    borderWidth: 1, 
-    borderColor: colors.border 
-  },
-  qtyBtn: {
-    width: 30,
-    height: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyBtnPlus: { 
-    backgroundColor: colors.primarySoft, 
-    borderTopRightRadius: 7, 
-    borderBottomRightRadius: 7 
-  },
-  qty: { color: colors.text, fontWeight: '700', fontSize: 13, minWidth: 24, textAlign: 'center' },
-  deleteBtn: {
-    width: 80,
-    backgroundColor: colors.danger,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+const getStyles = (colors) =>
+  StyleSheet.create({
+    swipeContainer: {
+      backgroundColor: colors.danger,
+      overflow: 'hidden',
+    },
+    itemDivider: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderLight,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      padding: 10,
+      gap: 10,
+    },
+    rowUnselected: {
+      backgroundColor: colors.surface,
+    },
+    checkbox: {
+      width: 18,
+      height: 18,
+      borderRadius: 5,
+      borderWidth: 1.5,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkboxActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    thumbWrap: {
+      width: 80,
+      height: 96,
+      borderRadius: 16,
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceDim,
+    },
+    thumb: {
+      width: '100%',
+      height: '100%',
+    },
+    info: {
+      flex: 1,
+      minWidth: 0,
+      justifyContent: 'space-between',
+      gap: 6,
+    },
+    topLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+    },
+    name: {
+      flex: 1,
+      color: colors.text,
+      fontWeight: '600',
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    trashBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    variantPillRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    variantPill: {
+      borderRadius: 50,
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+    },
+    variantPillText: {
+      color: colors.text,
+      fontSize: 12,
+      lineHeight: 16,
+    },
+    bottomLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+      paddingTop: 2,
+    },
+    priceRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 5,
+      flexWrap: 'wrap',
+      flex: 1,
+    },
+    price: {
+      color: colors.primary,
+      fontWeight: '700',
+      fontSize: 15,
+      lineHeight: 20,
+      fontVariant: ['tabular-nums'],
+    },
+    strikePrice: {
+      color: colors.textStrike,
+      fontSize: 12,
+      lineHeight: 16,
+      textDecorationLine: 'line-through',
+      fontVariant: ['tabular-nums'],
+    },
+    qtyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceDim,
+      borderRadius: 50,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 3,
+      gap: 4,
+    },
+    qtyBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    qty: {
+      color: colors.text,
+      fontWeight: '600',
+      fontSize: 12,
+      minWidth: 18,
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    deleteBtn: {
+      width: 76,
+      backgroundColor: colors.danger,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  });
 
 export default CartItem;
