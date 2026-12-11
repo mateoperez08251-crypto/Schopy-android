@@ -1,7 +1,6 @@
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  signOut,
   sendPasswordResetEmail,
   updateEmail,
   sendEmailVerification,
@@ -10,15 +9,10 @@ import {
   updateProfile,
   deleteUser,
 } from 'firebase/auth';
-import { Platform } from 'react-native';
 import { auth, db } from '../../config/firebaseConfig';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { validateEmail, validatePassword } from '../../utils/validators';
-import {
-  setSecureItem,
-  deleteSecureItem,
-  SECURE_KEYS,
-} from '../../utils/secureStorage';
+import { setSecureItem, SECURE_KEYS } from '../../utils/secureStorage';
 import { firebaseErrorToSpanish } from '../../utils/firebaseErrors';
 import {
   rateLimit,
@@ -28,52 +22,35 @@ import {
 } from '../../middleware/security';
 import {
   requestPasswordResetApi,
-  logoutSessionApi,
   recordLegalConsentApi,
   deleteUserAccountApi,
   exportUserDataApi,
   clearApiReadCache,
 } from '../../middleware/apiMiddleware';
 import { LEGAL_POLICY_VERSION } from '../../config/legalPolicies';
-import { unsubscribeCart } from './createCartSlice';
-import {
-  MAX_LOGIN_ATTEMPTS,
-  LOGIN_WINDOW_MS,
-  LOGIN_LOCK_MS,
-} from '../../config/constants';
-
-const buildUserObject = (firebaseUser, claims = {}) => ({
-  email: firebaseUser.email,
-  name:
-    firebaseUser.displayName ||
-    (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'Usuario'),
-  picture: firebaseUser.photoURL || null,
-  uid: firebaseUser.uid,
-  emailVerified: Boolean(firebaseUser.emailVerified),
-  role: claims?.role || (claims?.admin ? 'admin' : 'customer'),
-});
+import { getAppSessionCoordinator } from '../../adapters/firebaseSessionAdapter';
+import { buildSessionUser } from '../../domain/sessionCoordinatorCore';
 
 export const createAuthSlice = (set, get) => ({
   authInitialized: false,
   isLoggedIn: false,
   user: null,
   loginTimestamp: null,
+  lastAuthenticatedUid: null,
+  sessionHydrated: false,
   loginAttempts: [],
   lockedUntil: 0,
 
   syncAuthUser: async (firebaseUser) => {
     if (!firebaseUser) {
-      if (get().isLoggedIn) {
-        await get().logout();
-      }
-      set({ authInitialized: true, isLoggedIn: false, user: null });
+      await get().logout();
       return;
     }
 
     try {
       const tokenResult = await firebaseUser.getIdTokenResult();
       const claims = tokenResult?.claims || {};
-      const userObj = buildUserObject(firebaseUser, claims);
+      const userObj = buildSessionUser(firebaseUser, claims);
 
       try {
         await setSecureItem(SECURE_KEYS.AUTH_TOKEN, firebaseUser.uid);
@@ -86,24 +63,24 @@ export const createAuthSlice = (set, get) => ({
         authInitialized: true,
         isLoggedIn: true,
         loginTimestamp: s.loginTimestamp || Date.now(),
+        lastAuthenticatedUid: firebaseUser.uid,
         user: userObj,
       }));
     } catch {
       set({
         authInitialized: true,
         isLoggedIn: true,
-        user: buildUserObject(firebaseUser, {}),
+        lastAuthenticatedUid: firebaseUser.uid,
+        user: buildSessionUser(firebaseUser, {}),
       });
     }
   },
 
   login: async (rawEmail, rawPassword) => {
-    const now = Date.now();
-    const { lockedUntil } = get();
-
-    if (lockedUntil && now < lockedUntil) {
-      const seconds = Math.ceil((lockedUntil - now) / 1000);
-      return { ok: false, error: `Demasiados intentos. Espera ${seconds}s.` };
+    const coordinator = getAppSessionCoordinator();
+    const lockGate = coordinator.checkLoginAllowed();
+    if (!lockGate.allowed) {
+      return { ok: false, error: `Demasiados intentos. Espera ${lockGate.retryAfterSec}s.` };
     }
 
     const emailResult = validateEmail(rawEmail);
@@ -133,6 +110,7 @@ export const createAuthSlice = (set, get) => ({
       const tokenResult = await firebaseUser.getIdTokenResult().catch(() => null);
 
       resetRateLimit(rlKey);
+      coordinator.resetLoginFailures();
       logSecurityEvent(SecurityEventType.AUTH_SUCCESS, {
         uid: firebaseUser.uid,
       });
@@ -148,13 +126,15 @@ export const createAuthSlice = (set, get) => ({
         authInitialized: true,
         isLoggedIn: true,
         loginTimestamp: Date.now(),
-        user: buildUserObject(firebaseUser, tokenResult?.claims || {}),
+        lastAuthenticatedUid: firebaseUser.uid,
+        user: buildSessionUser(firebaseUser, tokenResult?.claims || {}),
         loginAttempts: [],
         lockedUntil: 0,
       });
 
       return { ok: true };
     } catch (error) {
+      coordinator.recordLoginFailure();
       logSecurityEvent(SecurityEventType.AUTH_FAILURE, {
         email: emailResult.value,
         code: error.code,
@@ -233,20 +213,20 @@ export const createAuthSlice = (set, get) => ({
         ),
         idToken
           ? recordLegalConsentApi(idToken, {
-              name: finalName,
-              notifications: {
-                push: true,
-                orders: true,
-                email: marketingOptIn,
-                promos: marketingOptIn,
-              },
-              acceptedTerms: true,
-              acceptedPrivacy: true,
-              acceptedRefundPolicy: true,
-              ageConfirmed18Plus: true,
-              marketingOptIn,
-              policyVersion,
-            })
+            name: finalName,
+            notifications: {
+              push: true,
+              orders: true,
+              email: marketingOptIn,
+              promos: marketingOptIn,
+            },
+            acceptedTerms: true,
+            acceptedPrivacy: true,
+            acceptedRefundPolicy: true,
+            ageConfirmed18Plus: true,
+            marketingOptIn,
+            policyVersion,
+          })
           : Promise.resolve(),
       ]);
 
@@ -267,6 +247,7 @@ export const createAuthSlice = (set, get) => ({
         authInitialized: true,
         isLoggedIn: true,
         loginTimestamp: Date.now(),
+        lastAuthenticatedUid: firebaseUser.uid,
         notifications: {
           ...(s.notifications || {}),
           email: marketingOptIn,
@@ -359,13 +340,13 @@ export const createAuthSlice = (set, get) => ({
           ),
           fbIdToken
             ? recordLegalConsentApi(fbIdToken, {
-                acceptedTerms: true,
-                acceptedPrivacy: true,
-                acceptedRefundPolicy: true,
-                ageConfirmed18Plus: true,
-                marketingOptIn: Boolean(marketingOptIn),
-                policyVersion,
-              })
+              acceptedTerms: true,
+              acceptedPrivacy: true,
+              acceptedRefundPolicy: true,
+              ageConfirmed18Plus: true,
+              marketingOptIn: Boolean(marketingOptIn),
+              policyVersion,
+            })
             : Promise.resolve(),
         ]);
       }
@@ -386,7 +367,8 @@ export const createAuthSlice = (set, get) => ({
         authInitialized: true,
         isLoggedIn: true,
         loginTimestamp: Date.now(),
-        user: buildUserObject(firebaseUser, tokenResult?.claims || {}),
+        lastAuthenticatedUid: firebaseUser.uid,
+        user: buildSessionUser(firebaseUser, tokenResult?.claims || {}),
         loginAttempts: [],
         lockedUntil: 0,
       });
@@ -513,69 +495,14 @@ export const createAuthSlice = (set, get) => ({
     }
   },
 
-  recordLoginFailure: () => {
-    const now = Date.now();
-    const recent = get().loginAttempts.filter((t) => now - t < LOGIN_WINDOW_MS);
-    recent.push(now);
-    if (recent.length >= MAX_LOGIN_ATTEMPTS) {
-      set({ loginAttempts: [], lockedUntil: now + LOGIN_LOCK_MS });
-    } else {
-      set({ loginAttempts: recent });
-    }
-  },
+  recordLoginFailure: () => getAppSessionCoordinator().recordLoginFailure(),
 
   logout: async ({ revokeAllDevices = false } = {}) => {
-    const state = get();
     try {
-      state.unsubscribeOrders?.();
-      state.unsubscribeProfile?.();
-      state.unsubscribeAddresses?.();
-      state.unsubscribeNotifications?.();
-      unsubscribeCart();
+      clearApiReadCache();
     } catch {
       // Non-fatal
     }
-
-    try {
-      const fbUser = auth.currentUser;
-      if (revokeAllDevices && fbUser) {
-        const token = await fbUser.getIdToken().catch(() => null);
-        if (token) await logoutSessionApi(token);
-      }
-      if (Platform.OS !== 'web') {
-        try {
-          const { GoogleSignin } = require('@react-native-google-signin/google-signin');
-          await GoogleSignin.signOut().catch(() => {});
-        } catch {
-          // Non-fatal
-        }
-      }
-      try {
-        clearApiReadCache();
-      } catch {
-        // Non-fatal
-      }
-      await signOut(auth);
-      await deleteSecureItem(SECURE_KEYS.AUTH_TOKEN);
-      await deleteSecureItem(SECURE_KEYS.USER_EMAIL);
-      await deleteSecureItem(SECURE_KEYS.REFRESH_TOKEN);
-    } catch {
-      // Non-fatal
-    }
-
-    set({
-      authInitialized: true,
-      isLoggedIn: false,
-      user: null,
-      loginTimestamp: null,
-      orders: [],
-      addresses: [],
-      address: null,
-      cart: [],
-      discountCode: '',
-      discountAmount: 0,
-      appNotifications: [],
-      hasUnreadNotifications: false,
-    });
+    await getAppSessionCoordinator().logout({ revokeAllDevices });
   },
 });

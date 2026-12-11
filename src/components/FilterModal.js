@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { spacing, radius } from '../theme/spacing';
+import { PRICE_RANGES, filterAndRankCatalog } from '../domain/catalog';
 const Haptics = { impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {}, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} };
 
 // ── SORT OPTIONS ──────────────────────────────────────────────
@@ -25,14 +26,7 @@ const SORT_OPTIONS = [
   { id: 'discount',   label: 'Mayor descuento',     icon: 'pricetag-outline' },
 ];
 
-// ── PRICE RANGES ──────────────────────────────────────────────
-const PRICE_RANGES = [
-  { id: 'any',       label: 'Cualquier precio',   min: 0,    max: Infinity },
-  { id: 'under500',  label: 'Hasta RD$ 500',      min: 0,    max: 500 },
-  { id: '500_1500',  label: 'RD$ 500 – 1,500',    min: 500,  max: 1500 },
-  { id: '1500_5000', label: 'RD$ 1,500 – 5,000',  min: 1500, max: 5000 },
-  { id: 'over5000',  label: 'Más de RD$ 5,000',   min: 5000, max: Infinity },
-];
+export { PRICE_RANGES };
 
 // ── DEFAULT STATE ─────────────────────────────────────────────
 export const DEFAULT_FILTERS = {
@@ -43,48 +37,17 @@ export const DEFAULT_FILTERS = {
 };
 
 /**
- * Apply filters to a product array.
+ * Apply filters to a product array using canonical catalogCore rules.
  * @param {object[]} products
  * @param {object}   filters
+ * @param {object}   [extraOpts]
  */
-export function applyFilters(products, filters) {
-  let list = [...products];
-
-  // Price range
-  const range = PRICE_RANGES.find((r) => r.id === filters.priceRange);
-  if (range && range.id !== 'any') {
-    list = list.filter((p) => p.price >= range.min && p.price <= range.max);
-  }
-
-  // Only deals
-  if (filters.onlyDeals) {
-    list = list.filter((p) => p.discount > 0);
-  }
-
-  // Free shipping (flag on product, or price threshold RD$1500+)
-  if (filters.freeShipping) {
-    list = list.filter((p) => p.freeShipping || p.price >= 1500);
-  }
-
-  // Sort
-  switch (filters.sort) {
-    case 'price_asc':
-      list.sort((a, b) => a.price - b.price);
-      break;
-    case 'price_desc':
-      list.sort((a, b) => b.price - a.price);
-      break;
-    case 'newest':
-      list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      break;
-    case 'discount':
-      list.sort((a, b) => (b.discount || 0) - (a.discount || 0));
-      break;
-    default:
-      break;
-  }
-
-  return list;
+export function applyFilters(products, filters = DEFAULT_FILTERS, extraOpts = {}) {
+  return filterAndRankCatalog(products, {
+    ...DEFAULT_FILTERS,
+    ...filters,
+    ...extraOpts,
+  }).items;
 }
 
 /**

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Modal,
   View,
@@ -10,24 +10,30 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from "../theme/ThemeProvider";
+import { resolveQuickAdd } from '../domain/productVariants';
 
 const QuickViewModal = ({ product, visible, onClose, onView, onAdd }) => {
   const {
     colors: colors
   } = useTheme();
 
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
+
+  const quickAdd = useMemo(() => (product ? resolveQuickAdd(product) : null), [product]);
 
   if (!product) return null;
   const imgUri =
+    quickAdd?.resolved?.thumbUri ||
     product.imageUrl ||
     product.image ||
     (Array.isArray(product.images) ? product.images[0] : '') ||
     '';
-  const priceNum = Number(product.price || 0);
-  const origNum = Number(product.originalPrice || 0);
+  const priceNum = Number(quickAdd?.resolved?.unitPrice ?? product.price ?? 0);
+  const origNum = Number(quickAdd?.resolved?.originalPrice ?? product.originalPrice ?? 0);
   const hasValidOriginal = origNum > priceNum && origNum > 0;
   const discount = hasValidOriginal ? Math.round(100 - (priceNum * 100) / origNum) : 0;
+  const isOutOfStock = quickAdd?.status === 'out_of_stock';
+  const needsSelection = quickAdd?.status === 'needs_selection';
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -91,15 +97,32 @@ const QuickViewModal = ({ product, visible, onClose, onView, onAdd }) => {
                     <Text style={styles.btnGhostText}>Ver detalle</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.btn, styles.btnPrimary]}
+                    style={[styles.btn, styles.btnPrimary, isOutOfStock && styles.btnDisabled]}
                     activeOpacity={0.85}
+                    disabled={isOutOfStock}
                     onPress={() => {
-                      onAdd?.(product);
+                      if (isOutOfStock) return;
+                      onAdd?.(product, quickAdd);
                       onClose();
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isOutOfStock
+                        ? `${product.name}, agotado`
+                        : needsSelection
+                        ? `Elegir opciones de ${product.name}`
+                        : `Agregar ${product.name} al carrito`
+                    }
+                    accessibilityState={{ disabled: isOutOfStock }}
                   >
-                    <Ionicons name="add" size={16} color="#fff" />
-                    <Text style={styles.btnPrimaryText}>Agregar</Text>
+                    <Ionicons
+                      name={isOutOfStock ? 'ban-outline' : needsSelection ? 'options-outline' : 'add'}
+                      size={16}
+                      color="#fff"
+                    />
+                    <Text style={styles.btnPrimaryText}>
+                      {isOutOfStock ? 'Agotado' : needsSelection ? 'Elegir' : 'Agregar'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
                 <Text style={styles.hint}>Mantén presionado · Suelta para cerrar</Text>
@@ -185,6 +208,7 @@ const getStyles = colors => StyleSheet.create({
   },
   btnGhostText: { color: colors.primary, fontWeight: '700', fontSize: 12.5 },
   btnPrimary: { backgroundColor: colors.primary },
+  btnDisabled: { backgroundColor: colors.borderStrong, opacity: 0.7 },
   btnPrimaryText: { color: '#fff', fontWeight: '800', fontSize: 12.5 },
   hint: {
     textAlign: 'center',

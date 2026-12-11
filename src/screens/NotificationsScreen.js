@@ -58,16 +58,11 @@ const NotificationsScreen = ({ navigation }) => {
 
   const appNotifications = useStore((s) => s.appNotifications);
   const markNotificationsAsRead = useStore((s) => s.markNotificationsAsRead);
-  const subscribeNotifications = useStore((s) => s.subscribeNotifications);
 
   const [notifications, setNotifications] = useState(
     Array.isArray(appNotifications) ? appNotifications : []
   );
   const [filter, setFilter] = useState('todas');
-
-  useEffect(() => {
-    subscribeNotifications?.();
-  }, [subscribeNotifications]);
 
   useEffect(() => {
     setNotifications(Array.isArray(appNotifications) ? appNotifications : []);

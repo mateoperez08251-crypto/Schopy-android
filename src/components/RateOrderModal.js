@@ -12,9 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { auth } from '../config/firebaseConfig';
-import { submitProductReviewApi } from '../middleware/apiMiddleware';
-import { sanitize } from '../middleware/security';
+import { getAppReviewsService } from '../adapters/firebaseReviewsAdapter';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius } from '../theme/spacing';
 import { useToast } from './Toast';
@@ -72,7 +70,7 @@ const RateOrderModal = ({ visible, order, onClose, onReviewSubmitted }) => {
     async (item, itemKey) => {
       if (submittingId || submittedMap[itemKey]) return;
       const rating = ratingsMap[itemKey] || 5;
-      const cleanComment = sanitize(commentsMap[itemKey] || '', 1000);
+      const rawComment = commentsMap[itemKey] || '';
       if (!item?.id) {
         showToast('Producto no disponible para reseña', 'error');
         return;
@@ -80,18 +78,11 @@ const RateOrderModal = ({ visible, order, onClose, onReviewSubmitted }) => {
 
       setSubmittingId(itemKey);
       try {
-        const fbUser = auth?.currentUser;
-        const idToken = fbUser ? await fbUser.getIdToken().catch(() => null) : null;
-        if (!idToken) {
-          showToast('Vuelve a iniciar sesión para enviar tu reseña', 'error');
-          return;
-        }
-
-        const res = await submitProductReviewApi(idToken, {
+        const res = await getAppReviewsService().submitReview({
           productId: item.id,
           vendorId: item.vendorId || null,
           rating,
-          comment: cleanComment,
+          comment: rawComment,
         });
 
         if (!res?.ok) {
@@ -101,13 +92,15 @@ const RateOrderModal = ({ visible, order, onClose, onReviewSubmitted }) => {
 
         setSubmittedMap((prev) => ({ ...prev, [itemKey]: true }));
         showToast('Reseña enviada', 'success');
-        onReviewSubmitted?.({
-          id: `${order?.id || 'ord'}_${itemKey}`,
-          productId: item.id,
-          rating,
-          comment: cleanComment || 'Excelente compra',
-          createdAt: { toDate: () => new Date() },
-        });
+        onReviewSubmitted?.(
+          res.review || {
+            id: `${order?.id || 'ord'}_${itemKey}`,
+            productId: item.id,
+            rating,
+            comment: rawComment || 'Excelente compra',
+            dateLabel: new Date().toLocaleDateString('es-DO'),
+          }
+        );
       } catch {
         showToast('Error al enviar la reseña', 'error');
       } finally {
@@ -316,7 +309,7 @@ const RateOrderModal = ({ visible, order, onClose, onReviewSubmitted }) => {
               </View>
               <View style={styles.deliveryTextCol}>
                 <Text style={styles.deliveryTitle} numberOfLines={1}>
-                  {`Entrega ${order?.carrier || 'Caribe Express'}`}
+                  {`Entrega · ${order?.carrier || order?.shipping?.courier || 'Empresa asignada'}`}
                 </Text>
                 <Text style={styles.deliverySub} numberOfLines={1}>
                   ¿Llegó a tiempo en tu provincia?

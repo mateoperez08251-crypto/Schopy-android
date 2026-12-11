@@ -30,7 +30,7 @@ const REWARDS = [
   {
     id: 'rw_ship',
     title: 'Envío gratis RD',
-    subtitle: 'Caribe Express sin mínimo de compra',
+    subtitle: 'Envío nacional sin mínimo de compra',
     cost: 350,
     code: 'ENVIO-ORO',
     icon: 'car-outline',

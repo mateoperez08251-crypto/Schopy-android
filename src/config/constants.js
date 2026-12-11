@@ -3,9 +3,11 @@
 // Import from here; never hardcode values in screens, slices, or middleware.
 
 // ── Checkout / Pricing ────────────────────────────────────────────────────────
-export const FREE_SHIPPING_THRESHOLD = 1500;  // RD$ — pedidos >= esto = envío gratis
-export const SHIPPING_COST           = 5.98;  // USD fijo cuando no aplica envío gratis
-export const TAX_RATE                = 0.18;  // ITBIS dominicano 18%
+// Ver docs/adr/0001-sin-itbis-por-ahora.md y src/domain/orderPricing.js:
+// Las tarifas de envío y cupones provienen dinámicamente de Firestore (SchopyAdmin).
+export const FREE_SHIPPING_THRESHOLD = 0;  // Fallback neutral si aún no hay zona/global cargado
+export const SHIPPING_COST           = 0;  // Tarifa dinámica por zona/empresa registrada
+export const TAX_RATE                = 0;  // Sin cobro ni desglose de ITBIS por ahora (ADR-0001)
 
 // ── Session / Auth ────────────────────────────────────────────────────────────
 export const SESSION_MAX_AGE_MS        = 7 * 24 * 60 * 60 * 1000;  // 7 días máx.

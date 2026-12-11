@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,8 +7,8 @@ import {
   ScrollView,
   StyleSheet,
   useWindowDimensions,
-  Animated,
 } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeProvider';
 
 const SIDE_PADDING = 20;
@@ -54,6 +54,7 @@ const buildLoop = (arr) => {
 
 const HeroPromoCarousel = ({ onPress }) => {
   const { colors } = useTheme();
+  const isFocused = useIsFocused();
   const { width: windowWidth } = useWindowDimensions();
   const slideW = Math.max(260, windowWidth - SIDE_PADDING * 2);
   const snapW = slideW + GAP;
@@ -63,24 +64,8 @@ const HeroPromoCarousel = ({ onPress }) => {
   const [idx, setIdx] = useState(0);
 
   const slides = STITCH_HERO_SLIDES;
-  const looped = buildLoop(slides);
   const canLoop = slides.length >= 2;
-
-  const dotAnims = useRef([]);
-  if (dotAnims.current.length !== slides.length) {
-    dotAnims.current = slides.map((_, i) => new Animated.Value(i === 0 ? 1 : 0));
-  }
-
-  const animateDots = useCallback((i) => {
-    dotAnims.current.forEach((anim, j) => {
-      Animated.spring(anim, {
-        toValue: i === j ? 1 : 0,
-        useNativeDriver: false,
-        tension: 240,
-        friction: 22,
-      }).start();
-    });
-  }, []);
+  const displaySlides = useMemo(() => (canLoop ? buildLoop(slides) : slides), [canLoop, slides]);
 
   const scrollToLoopIdx = useCallback(
     (loopIdx, animated = true) => {
@@ -93,11 +78,10 @@ const HeroPromoCarousel = ({ onPress }) => {
     (realIdx) => {
       idxRef.current = realIdx;
       setIdx(realIdx);
-      animateDots(realIdx);
       const loopIdx = canLoop ? realIdx + 1 : realIdx;
       scrollToLoopIdx(loopIdx);
     },
-    [animateDots, scrollToLoopIdx, canLoop]
+    [scrollToLoopIdx, canLoop]
   );
 
   useEffect(() => {
@@ -110,12 +94,21 @@ const HeroPromoCarousel = ({ onPress }) => {
   }, [canLoop, scrollToLoopIdx]);
 
   useEffect(() => {
-    if (slides.length < 2) return;
+    if (autoTimer.current) {
+      clearInterval(autoTimer.current);
+      autoTimer.current = null;
+    }
+    if (!isFocused || slides.length < 2) return undefined;
     autoTimer.current = setInterval(() => {
       goTo((idxRef.current + 1) % slides.length);
     }, 5000);
-    return () => clearInterval(autoTimer.current);
-  }, [slides.length, goTo]);
+    return () => {
+      if (autoTimer.current) {
+        clearInterval(autoTimer.current);
+        autoTimer.current = null;
+      }
+    };
+  }, [isFocused, slides.length, goTo]);
 
   const onScrollBegin = () => {
     if (autoTimer.current) clearInterval(autoTimer.current);
@@ -129,34 +122,33 @@ const HeroPromoCarousel = ({ onPress }) => {
         const realLast = slides.length - 1;
         idxRef.current = realLast;
         setIdx(realLast);
-        animateDots(realLast);
         scrollToLoopIdx(slides.length, false);
-      } else if (loopIdx >= looped.length - 1) {
+      } else if (loopIdx >= displaySlides.length - 1) {
         idxRef.current = 0;
         setIdx(0);
-        animateDots(0);
         scrollToLoopIdx(1, false);
       } else {
         const realIdx = loopIdx - 1;
         if (realIdx !== idxRef.current) {
           idxRef.current = realIdx;
           setIdx(realIdx);
-          animateDots(realIdx);
         }
       }
     } else if (loopIdx !== idxRef.current) {
       idxRef.current = loopIdx;
       setIdx(loopIdx);
-      animateDots(loopIdx);
     }
 
-    if (autoTimer.current) clearInterval(autoTimer.current);
-    autoTimer.current = setInterval(() => {
-      goTo((idxRef.current + 1) % slides.length);
-    }, 5000);
+    if (autoTimer.current) {
+      clearInterval(autoTimer.current);
+      autoTimer.current = null;
+    }
+    if (isFocused && slides.length >= 2) {
+      autoTimer.current = setInterval(() => {
+        goTo((idxRef.current + 1) % slides.length);
+      }, 5000);
+    }
   };
-
-  const displaySlides = canLoop ? looped : slides;
 
   return (
     <View style={styles.wrapper}>
@@ -243,22 +235,17 @@ const HeroPromoCarousel = ({ onPress }) => {
 
       {slides.length > 1 && (
         <View style={styles.dots}>
-          {slides.map((_, i) => {
-            const w = dotAnims.current[i]?.interpolate({
-              inputRange: [0, 1],
-              outputRange: [6, 18],
-            });
-            const dotBg = dotAnims.current[i]?.interpolate({
-              inputRange: [0, 1],
-              outputRange: [colors.borderStrong, colors.primary],
-            });
-            return (
-              <Animated.View
-                key={i}
-                style={[styles.dot, { width: w, backgroundColor: dotBg }]}
-              />
-            );
-          })}
+          {slides.map((_, i) => (
+            <View
+              key={i}
+              style={[
+                styles.dot,
+                i === idx
+                  ? { width: 18, backgroundColor: colors.primary }
+                  : { width: 6, backgroundColor: colors.borderStrong },
+              ]}
+            />
+          ))}
         </View>
       )}
     </View>
@@ -352,4 +339,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default HeroPromoCarousel;
+export default React.memo(HeroPromoCarousel);

@@ -3,6 +3,7 @@ import { View, Text, Animated, StyleSheet, Easing } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from "../theme/ThemeProvider";
 import { spacing } from '../theme/spacing';
+import { projectOrderLifecycle } from '../domain/orderLifecycle';
 
 const STEPS = [
   { id: 'received', label: 'Recibido' },
@@ -10,12 +11,6 @@ const STEPS = [
   { id: 'shipping', label: 'En Camino' },
   { id: 'delivered', label: 'Entregado' },
 ];
-
-const STATUS_TO_INDEX = {
-  processing: 1,
-  shipping: 2,
-  delivered: 3,
-};
 
 const Pulse = () => {
   const {
@@ -57,7 +52,7 @@ const OrderStepper = ({ status }) => {
 
   const styles = getStyles(colors);
 
-  const currentIdx = STATUS_TO_INDEX[status];
+  const currentIdx = projectOrderLifecycle({ status }).stepIndex;
   if (currentIdx == null) return null;
 
   return (

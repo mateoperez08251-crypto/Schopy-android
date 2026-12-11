@@ -6,14 +6,15 @@ import {
   StyleSheet,
   ScrollView,
   RefreshControl,
+  Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
 import ActiveOrderBanner from '../components/ActiveOrderBanner';
 import HeroPromoCarousel from '../components/HeroPromoCarousel';
-import OptimizedImage from '../components/OptimizedImage';
 import { SkeletonProductGrid } from '../components/Skeleton';
 import { useStore } from '../store/useStore';
 import { useTheme } from '../theme/ThemeProvider';
@@ -29,9 +30,28 @@ const getSecondsUntilMidnight = () => {
 const formatCountdown = (totalSeconds) => {
   const hrs = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
   const mins = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
-  const secs = String(totalSeconds % 60).padStart(2, '0');
-  return `${hrs}:${mins}:${secs}`;
+  return `${hrs}h ${mins}m`;
 };
+
+const FlashCountdownPill = React.memo(({ styles }) => {
+  const isFocused = useIsFocused();
+  const [secondsLeft, setSecondsLeft] = useState(getSecondsUntilMidnight);
+
+  useEffect(() => {
+    if (!isFocused) return undefined;
+    setSecondsLeft(getSecondsUntilMidnight());
+    const timer = setInterval(() => {
+      setSecondsLeft(getSecondsUntilMidnight());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [isFocused]);
+
+  return (
+    <View style={styles.countdownPill}>
+      <Text style={styles.countdownText}>{formatCountdown(secondsLeft)}</Text>
+    </View>
+  );
+});
 
 const HomeScreen = ({ navigation }) => {
   const { colors } = useTheme();
@@ -40,7 +60,6 @@ const HomeScreen = ({ navigation }) => {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(getSecondsUntilMidnight);
 
   const products = useStore((s) => s.products);
   const productsLoaded = useStore((s) => s.productsLoaded);
@@ -57,15 +76,6 @@ const HomeScreen = ({ navigation }) => {
     (s.orders || []).some((o) => !['delivered', 'cancelled', 'refunded'].includes(o.status))
   );
   const hasUnreadNotifications = useStore((s) => s.hasUnreadNotifications);
-  const subscribeNotifications = useStore((s) => s.subscribeNotifications);
-  const unsubscribeNotifications = useStore((s) => s.unsubscribeNotifications);
-
-  useEffect(() => {
-    if (user) {
-      subscribeNotifications();
-      return () => unsubscribeNotifications();
-    }
-  }, [user, subscribeNotifications, unsubscribeNotifications]);
 
   useEffect(() => {
     if (productsLoaded || products.length > 0) {
@@ -76,13 +86,6 @@ const HomeScreen = ({ navigation }) => {
     return () => clearTimeout(t);
   }, [productsLoaded, products.length]);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsLeft(getSecondsUntilMidnight());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     useStore.getState().refreshProducts?.().finally(() => setRefreshing(false));
@@ -91,8 +94,10 @@ const HomeScreen = ({ navigation }) => {
   const goDetail = useCallback(
     (p) => {
       if (!p?.id) return;
-      pushRecentlyViewed(p.id);
       navigation.navigate('Detail', { id: p.id });
+      setTimeout(() => {
+        pushRecentlyViewed(p.id);
+      }, 220);
     },
     [pushRecentlyViewed, navigation]
   );
@@ -106,21 +111,36 @@ const HomeScreen = ({ navigation }) => {
   }, [products]);
 
   const recommendations = useMemo(
-    () => getRecommendations(6),
+    () => getRecommendations(10),
     [getRecommendations, products, userInterests, recentlyViewed]
   );
-  const featuredRec = recommendations[0] || products[0] || null;
-  const featuredRecImg = featuredRec
-    ? featuredRec.imageUrl ||
-      featuredRec.image ||
-      (Array.isArray(featuredRec.images) ? featuredRec.images[0] : '')
-    : '';
+
+  const recommendedProducts = useMemo(() => {
+    const seen = new Set(flashProducts.map((p) => p.id));
+    const merged = [];
+    for (const p of recommendations) {
+      if (p?.id && !seen.has(p.id)) {
+        seen.add(p.id);
+        merged.push(p);
+      }
+    }
+    for (const p of products) {
+      if (p?.id && !seen.has(p.id)) {
+        seen.add(p.id);
+        merged.push(p);
+      }
+    }
+    const targetCount = merged.length >= 6 ? 4 : merged.length >= 2 ? 2 : merged.length;
+    return merged.slice(0, targetCount);
+  }, [flashProducts, recommendations, products]);
 
   const restProducts = useMemo(() => {
-    const flashIds = new Set(flashProducts.map((p) => p.id));
-    if (featuredRec?.id) flashIds.add(featuredRec.id);
-    return products.filter((p) => !flashIds.has(p.id));
-  }, [products, flashProducts, featuredRec]);
+    const usedIds = new Set([
+      ...flashProducts.map((p) => p.id),
+      ...recommendedProducts.map((p) => p.id),
+    ]);
+    return products.filter((p) => !usedIds.has(p.id));
+  }, [products, flashProducts, recommendedProducts]);
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
@@ -128,6 +148,7 @@ const HomeScreen = ({ navigation }) => {
         stickyHeaderIndices={[1]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        removeClippedSubviews={Platform.OS === 'android'}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: insets.bottom + 120 },
@@ -146,6 +167,7 @@ const HomeScreen = ({ navigation }) => {
           <TouchableOpacity
             style={styles.locationWrap}
             activeOpacity={0.75}
+            delayPressIn={0}
             onPress={() => navigation.navigate('Addresses')}
             accessibilityRole="button"
             accessibilityLabel="Cambiar dirección de entrega"
@@ -166,6 +188,7 @@ const HomeScreen = ({ navigation }) => {
 
           <TouchableOpacity
             style={styles.iconBtn}
+            delayPressIn={0}
             onPress={() => navigation.navigate('Notifications')}
             accessibilityRole="button"
             accessibilityLabel="Notificaciones"
@@ -179,7 +202,7 @@ const HomeScreen = ({ navigation }) => {
         <View style={styles.stickyBar}>
           <SearchBar
             value=""
-            onChangeText={() => {}}
+            onChangeText={() => { }}
             showFilterButton={false}
             dynamicPlaceholder={false}
             placeholder="Buscar tenis, perfumes, hogar..."
@@ -214,14 +237,11 @@ const HomeScreen = ({ navigation }) => {
                 <Text style={[styles.h2, { flexShrink: 1 }]} numberOfLines={1}>
                   Ofertas Relámpago
                 </Text>
-                <View style={styles.countdownPill}>
-                  <Text style={styles.countdownText}>
-                    {formatCountdown(secondsLeft)}
-                  </Text>
-                </View>
+                <FlashCountdownPill styles={styles} />
               </View>
               <TouchableOpacity
                 onPress={() => navigation.navigate('FlashSalesScreen')}
+                delayPressIn={0}
                 hitSlop={8}
               >
                 <Text style={styles.linkText}>Ver todo</Text>
@@ -245,7 +265,7 @@ const HomeScreen = ({ navigation }) => {
                       product={item}
                       edgeToEdge={true}
                       isRightColumn={idx % 2 === 1}
-                      onPress={() => goDetail(item)}
+                      onSelect={goDetail}
                     />
                   </View>
                 ))}
@@ -254,59 +274,30 @@ const HomeScreen = ({ navigation }) => {
           </View>
 
           {/* Recomendados para ti */}
-          {featuredRec ? (
-            <View style={styles.recommendedSection}>
-              <View style={styles.recommendedHeaderRow}>
+          {!loading && recommendedProducts.length > 0 ? (
+            <View style={styles.catalogSection}>
+              <View style={styles.sectionHeaderRow}>
                 <Text style={styles.h2}>Recomendados para ti</Text>
                 <TouchableOpacity
                   onPress={() => navigation.navigate('Tabs', { screen: 'Shopping' })}
+                  delayPressIn={0}
                   hitSlop={8}
                 >
                   <Text style={styles.linkText}>Explorar</Text>
                 </TouchableOpacity>
               </View>
-
-              <TouchableOpacity
-                style={styles.recCard}
-                activeOpacity={0.9}
-                onPress={() => goDetail(featuredRec)}
-              >
-                <View style={styles.recImageWrap}>
-                  {featuredRecImg ? (
-                    <OptimizedImage
-                      uri={featuredRecImg}
-                      alt={featuredRec.name || 'Producto recomendado'}
-                      width={320}
-                      style={styles.recImage}
+              <View style={styles.grid}>
+                {recommendedProducts.map((item, idx) => (
+                  <View key={item.id} style={styles.gridItem}>
+                    <ProductCard
+                      product={item}
+                      edgeToEdge={true}
+                      isRightColumn={idx % 2 === 1}
+                      onSelect={goDetail}
                     />
-                  ) : (
-                    <Ionicons name="cube-outline" size={28} color={colors.textMuted} />
-                  )}
-                </View>
-
-                <View style={styles.recInfo}>
-                  <View style={styles.recPill}>
-                    <Text style={styles.recPillText} numberOfLines={1}>
-                      {`Más vendido en ${featuredRec.category || 'Hogar'}`}
-                    </Text>
                   </View>
-                  <Text style={styles.recTitle} numberOfLines={1}>
-                    {featuredRec.name}
-                  </Text>
-                  <View style={styles.recPriceRow}>
-                    <Text style={styles.recPrice}>
-                      {`RD$ ${Number(featuredRec.price || 0).toLocaleString('en-US', {
-                        maximumFractionDigits: 2,
-                      })}`}
-                    </Text>
-                    <Text style={styles.recShipping}>
-                      {Number(featuredRec.price || 0) >= 1500 || featuredRec.freeShipping
-                        ? 'Envío gratis'
-                        : 'Envío 24h RD'}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
+                ))}
+              </View>
             </View>
           ) : null}
 
@@ -317,6 +308,7 @@ const HomeScreen = ({ navigation }) => {
                 <Text style={styles.h2}>Más para descubrir</Text>
                 <TouchableOpacity
                   onPress={() => navigation.navigate('Tabs', { screen: 'Shopping' })}
+                  delayPressIn={0}
                   hitSlop={8}
                 >
                   <Text style={styles.linkText}>Ver todo</Text>
@@ -329,7 +321,7 @@ const HomeScreen = ({ navigation }) => {
                       product={item}
                       edgeToEdge={true}
                       isRightColumn={idx % 2 === 1}
-                      onPress={() => goDetail(item)}
+                      onSelect={goDetail}
                     />
                   </View>
                 ))}
@@ -341,6 +333,7 @@ const HomeScreen = ({ navigation }) => {
                     onPress={loadMoreProducts}
                     disabled={loadingMoreProducts}
                     activeOpacity={0.85}
+                    delayPressIn={0}
                     accessibilityRole="button"
                     accessibilityLabel="Cargar más productos"
                   >
@@ -494,86 +487,6 @@ const getStyles = (colors) =>
       color: colors.textMuted,
       fontSize: 14,
       fontWeight: '500',
-    },
-    recommendedSection: {
-      paddingHorizontal: layout.screenPadding,
-      gap: 8,
-    },
-    recommendedHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-    },
-    recCard: {
-      borderRadius: 24,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderLight,
-      padding: 8,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 16,
-      shadowColor: colors.shadow,
-      shadowOpacity: 0.05,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 2 },
-      elevation: 2,
-    },
-    recImageWrap: {
-      width: 104,
-      height: 104,
-      borderRadius: 16,
-      overflow: 'hidden',
-      backgroundColor: colors.surfaceDim,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    recImage: {
-      width: '100%',
-      height: '100%',
-    },
-    recInfo: {
-      flex: 1,
-      minWidth: 0,
-      gap: 4,
-    },
-    recPill: {
-      alignSelf: 'flex-start',
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 50,
-      backgroundColor: colors.primarySoft,
-    },
-    recPillText: {
-      color: colors.primaryDark,
-      fontSize: 11,
-      lineHeight: 14,
-      fontWeight: '700',
-    },
-    recTitle: {
-      color: colors.text,
-      fontSize: 16,
-      lineHeight: 22,
-      fontWeight: '700',
-    },
-    recPriceRow: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      gap: 6,
-    },
-    recPrice: {
-      color: colors.text,
-      fontSize: 15,
-      lineHeight: 20,
-      fontWeight: '700',
-      fontVariant: ['tabular-nums'],
-    },
-    recShipping: {
-      color: colors.success,
-      fontSize: 12,
-      lineHeight: 16,
-      fontWeight: '600',
     },
     catalogSection: {
       gap: 12,

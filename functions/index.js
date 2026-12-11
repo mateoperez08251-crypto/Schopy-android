@@ -39,7 +39,10 @@ const {
   sanitizePostgrestSearch,
   validateJsonBodySize,
 } = require('./security/validators');
-const { calculateVerifiedOrder } = require('./security/orderPricing');
+const { calculateVerifiedOrder, pricingCore } = require('./security/orderPricing');
+const orderLifecycleCore = require('./security/orderLifecycleCore');
+const catalogCore = require('./security/catalogCore');
+const reviewsCore = require('./security/reviewsCore');
 const {
   sha256Hex,
   createResetTokenRecord,
@@ -370,7 +373,7 @@ async function fetchAuthoritativeCatalog(productIds, db) {
       const endpoint = new URL('/rest/v1/products', supabase.url);
       endpoint.searchParams.set(
         'select',
-        'id,title,price,sale_price,stock,status,vendor_id,image_url,colores,variants'
+        'id,title,price,sale_price,stock,status,vendor_id,image_url,colores,dimensiones,detalles,variants'
       );
       endpoint.searchParams.set('id', `in.(${missingIds.join(',')})`);
 
@@ -611,205 +614,265 @@ exports.groqProxy = onRequest(
     })
 );
 
+async function loadShippingConfig(db) {
+  if (!db) {
+    return { shippingZones: [], shippingCompanies: [], globalSettings: null };
+  }
+  const { value } = await cacheGetOrSet('schopy:v1:shipping_config', 120, async () => {
+    const [zonesSnap, companiesSnap, globalSnap] = await Promise.all([
+      db.collection('shipping_zones').get(),
+      db.collection('shipping_companies').get(),
+      db.collection('settings').doc('global').get(),
+    ]);
+    return {
+      shippingZones: zonesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      shippingCompanies: companiesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      globalSettings: globalSnap.exists ? globalSnap.data() : null,
+    };
+  });
+  return value || { shippingZones: [], shippingCompanies: [], globalSettings: null };
+}
+
+async function loadCouponRecord(db, rawCouponCode) {
+  const couponCode = sanitizeInput(String(rawCouponCode || ''), 32).toUpperCase();
+  if (!db || !couponCode || !isValidId(couponCode)) return null;
+  const { value } = await cacheGetOrSet(`schopy:v1:coupon:${couponCode}`, 120, async () => {
+    const directSnap = await db.collection('coupons').doc(couponCode).get();
+    if (directSnap.exists) {
+      return { id: directSnap.id, __docId: directSnap.id, ...directSnap.data() };
+    }
+    const querySnap = await db
+      .collection('coupons')
+      .where('code', '==', couponCode)
+      .limit(1)
+      .get();
+    if (!querySnap.empty) {
+      const first = querySnap.docs[0];
+      return { id: first.id, __docId: first.id, ...first.data() };
+    }
+    return null;
+  });
+  return value;
+}
+
 // ─── 2. CREACIÓN VERIFICADA DE PEDIDOS (Paralelizada + Redis + Anti-Tampering) ─
 exports.createVerifiedOrder = onRequest(
   { ...FUNCTION_OPTS, secrets: SUPABASE_SECRETS },
   async (req, res) =>
-  withServerSpan('createVerifiedOrder', req, res, {}, async () => {
-    const gate = await runSecurityGate(req, res, {
-      requireAuth: true,
-      rateKeyPrefix: 'create_order',
-      maxHits: 5,
-      windowMs: 60_000,
-    });
-    if (gate.handled) return;
-
-    const { decoded, ip, ua, db } = gate;
-
-    try {
-      const body = req.body || {};
-      const rawItems = Array.isArray(body.items) ? body.items : [];
-      const shippingCheck = validateShippingServer(body.shipping || {});
-      if (!shippingCheck.ok) {
-        return res.status(400).json({ error: shippingCheck.error });
-      }
-
-      const productIds = rawItems.map((it) => String(it?.id || '').trim());
-      const couponCode = sanitizeInput(String(body.couponCode || ''), 32).toUpperCase();
-
-      const loadCoupon = async () => {
-        if (!couponCode || !isValidId(couponCode)) return null;
-        const { value } = await cacheGetOrSet(`schopy:v1:coupon:${couponCode}`, 120, async () => {
-          const snap = await db.collection('coupons').doc(couponCode).get();
-          return snap.exists ? snap.data() : null;
-        });
-        return value;
-      };
-
-      const [catalogById, couponDoc] = await Promise.all([
-        fetchAuthoritativeCatalog(productIds, db),
-        loadCoupon(),
-      ]);
-
-      const verified = calculateVerifiedOrder({
-        items: rawItems,
-        couponCode,
-        catalogById,
-        couponDoc,
-        clientTotals: { total: body.clientTotal },
+    withServerSpan('createVerifiedOrder', req, res, {}, async () => {
+      const gate = await runSecurityGate(req, res, {
+        requireAuth: true,
+        rateKeyPrefix: 'create_order',
+        maxHits: 5,
+        windowMs: 60_000,
       });
+      if (gate.handled) return;
 
-      if (verified.tamperDetected) {
-        await recordSecurityAudit({
-          db,
-          authAdmin: getAuthAdmin(),
-          type: 'PRICE_TAMPER_ATTEMPT',
-          severity: 'CRITICAL',
-          uid: decoded.uid,
-          ip,
-          userAgent: ua,
-          details: { reasons: verified.tamperReasons },
-          revokeOnCritical: false,
+      const { decoded, ip, ua, db } = gate;
+
+      try {
+        const body = req.body || {};
+        const rawItems = Array.isArray(body.items) ? body.items : [];
+        const shippingCheck = validateShippingServer(body.shipping || {});
+        if (!shippingCheck.ok) {
+          return res.status(400).json({ error: shippingCheck.error });
+        }
+
+        const productIds = rawItems.map((it) => String(it?.id || '').trim());
+        const couponCode = sanitizeInput(String(body.couponCode || ''), 32).toUpperCase();
+
+        const [catalogById, couponDoc, shippingCfg] = await Promise.all([
+          fetchAuthoritativeCatalog(productIds, db),
+          loadCouponRecord(db, couponCode),
+          loadShippingConfig(db),
+        ]);
+
+        const verified = calculateVerifiedOrder({
+          items: rawItems,
+          couponCode,
+          catalogById,
+          couponDoc,
+          shipping: shippingCheck.value,
+          shippingZones: shippingCfg.shippingZones,
+          shippingCompanies: shippingCfg.shippingCompanies,
+          globalSettings: shippingCfg.globalSettings,
+          clientTotals: { total: body.clientTotal },
         });
-      }
 
-      const payMethod = ALLOWED_PAY_METHODS.has(body.payMethod)
-        ? body.payMethod
-        : 'card';
-
-      const orderId = 'SCH-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-      const orderRef = db.collection('orders').doc(orderId);
-      const logisticsRef = db.collection('logistics_packages').doc(orderId);
-
-      const customerName = sanitizeInput(
-        String(decoded.name || decoded.email?.split('@')[0] || 'Cliente'),
-        100
-      );
-
-      const orderDocData = {
-        orderNumber: orderId,
-        items: verified.items,
-        subtotal: verified.subtotal,
-        discount: verified.discount,
-        couponCode: verified.couponCode,
-        shippingCost: verified.shippingCost,
-        taxes: verified.taxes,
-        total: verified.total,
-        shipping: shippingCheck.value,
-        payMethod,
-        customer: {
-          uid: decoded.uid,
-          email: decoded.email || '',
-          name: customerName,
-        },
-        userId: decoded.uid,
-        userEmail: decoded.email || '',
-        status: verified.status,
-        paymentStatus: verified.paymentStatus,
-        vendorIds: verified.vendorIds,
-        createdAt: FieldValue.serverTimestamp(),
-      };
-
-      const logisticsDocData = {
-        orderId,
-        orderNumber: orderId,
-        items: verified.items,
-        shipping: shippingCheck.value,
-        customerName,
-        customerEmail: decoded.email || '',
-        userId: decoded.uid,
-        status: 'pending',
-        driverId: null,
-        driverName: null,
-        courierId: null,
-        vendorIds: verified.vendorIds,
-        createdAt: FieldValue.serverTimestamp(),
-      };
-
-      if (verified.couponCode) {
-        await db.runTransaction(async (tx) => {
-          const couponRef = db.collection('coupons').doc(verified.couponCode);
-          const redemptionRef = db
-            .collection('coupon_redemptions')
-            .doc(`${decoded.uid}_${verified.couponCode}`);
-          const [couponSnap, redemptionSnap] = await Promise.all([
-            tx.get(couponRef),
-            tx.get(redemptionRef),
-          ]);
-
-          const couponData = couponSnap.exists ? couponSnap.data() || {} : null;
-          if (redemptionSnap.exists && couponData?.singleUsePerUser !== false) {
-            throw new Error('Ya utilizaste este cupón anteriormente.');
-          }
-
-          if (couponSnap.exists) {
-            const nowMs = Date.now();
-            if (couponData.active === false) {
-              throw new Error('El cupón no existe o está inactivo.');
-            }
-            if (couponData.expiresAtMs && nowMs > Number(couponData.expiresAtMs)) {
-              throw new Error('El cupón ha expirado.');
-            }
-            if (
-              couponData.expiresAt &&
-              typeof couponData.expiresAt?.toMillis === 'function' &&
-              nowMs > couponData.expiresAt.toMillis()
-            ) {
-              throw new Error('El cupón ha expirado.');
-            }
-            if (
-              couponData.maxUses != null &&
-              Number.isFinite(Number(couponData.maxUses)) &&
-              Number(couponData.usedCount || 0) >= Number(couponData.maxUses)
-            ) {
-              throw new Error('El cupón alcanzó su límite máximo de usos.');
-            }
-            tx.update(couponRef, {
-              usedCount: FieldValue.increment(1),
-              updatedAt: FieldValue.serverTimestamp(),
-            });
-          }
-
-          tx.set(redemptionRef, {
-            userId: decoded.uid,
-            code: verified.couponCode,
-            orderId,
-            redeemedAt: FieldValue.serverTimestamp(),
+        if (verified.tamperDetected) {
+          await recordSecurityAudit({
+            db,
+            authAdmin: getAuthAdmin(),
+            type: 'PRICE_TAMPER_ATTEMPT',
+            severity: 'CRITICAL',
+            uid: decoded.uid,
+            ip,
+            userAgent: ua,
+            details: { reasons: verified.tamperReasons },
+            revokeOnCritical: false,
           });
-          tx.set(orderRef, orderDocData);
-          tx.set(logisticsRef, logisticsDocData);
-        });
-        await cacheInvalidatePrefix(`schopy:v1:coupon:${verified.couponCode}`);
-      } else {
-        const batch = db.batch();
-        batch.set(orderRef, orderDocData);
-        batch.set(logisticsRef, logisticsDocData);
-        await batch.commit();
-      }
+        }
 
-      return res.status(200).json({
-        ok: true,
-        id: orderId,
-        verifiedOrder: {
-          id: orderId,
+        const payMethod = ALLOWED_PAY_METHODS.has(body.payMethod)
+          ? body.payMethod
+          : 'card';
+
+        const orderId = 'SCH-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+        const orderRef = db.collection('orders').doc(orderId);
+        const logisticsRef = db.collection('logistics_packages').doc(orderId);
+
+        const customerName = sanitizeInput(
+          String(decoded.name || decoded.email?.split('@')[0] || 'Cliente'),
+          100
+        );
+
+        const assignedCompanyName =
+          verified.shippingQuote?.companyName ||
+          shippingCheck.value?.courier ||
+          'Asignación automática';
+
+        const orderDocData = {
           orderNumber: orderId,
           items: verified.items,
           subtotal: verified.subtotal,
           discount: verified.discount,
           couponCode: verified.couponCode,
           shippingCost: verified.shippingCost,
+          carrier: assignedCompanyName,
+          shippingCompanyId: verified.shippingQuote?.companyId || null,
+          shippingZoneName: verified.shippingQuote?.zoneName || null,
+          estimatedDays: verified.shippingQuote?.estimatedDays || null,
           taxes: verified.taxes,
           total: verified.total,
-          paymentStatus: verified.paymentStatus,
+          shipping: {
+            ...shippingCheck.value,
+            courier: assignedCompanyName,
+          },
+          payMethod,
+          paymentMethod: payMethod,
+          customer: {
+            uid: decoded.uid,
+            email: decoded.email || '',
+            name: customerName,
+          },
+          userId: decoded.uid,
+          userEmail: decoded.email || '',
           status: verified.status,
-        },
-      });
-    } catch (err) {
-      return res.status(400).json({
-        error: err?.message || 'No se pudo verificar y procesar el pedido.',
-      });
-    }
-  })
+          paymentStatus: verified.paymentStatus,
+          vendorIds: verified.vendorIds,
+          createdAt: FieldValue.serverTimestamp(),
+        };
+
+        const logisticsDocData = {
+          orderId,
+          orderNumber: orderId,
+          items: verified.items,
+          shipping: {
+            ...shippingCheck.value,
+            courier: assignedCompanyName,
+          },
+          carrier: assignedCompanyName,
+          shippingCompanyId: verified.shippingQuote?.companyId || null,
+          shippingZoneName: verified.shippingQuote?.zoneName || null,
+          estimatedDays: verified.shippingQuote?.estimatedDays || null,
+          customerName,
+          customerEmail: decoded.email || '',
+          userId: decoded.uid,
+          status: 'pending',
+          driverId: null,
+          driverName: null,
+          courierId: null,
+          vendorIds: verified.vendorIds,
+          createdAt: FieldValue.serverTimestamp(),
+        };
+
+        if (verified.couponCode) {
+          const couponDocId = couponDoc?.__docId || verified.couponCode;
+          await db.runTransaction(async (tx) => {
+            const couponRef = db.collection('coupons').doc(couponDocId);
+            const redemptionRef = db
+              .collection('coupon_redemptions')
+              .doc(`${decoded.uid}_${verified.couponCode}`);
+            const [couponSnap, redemptionSnap] = await Promise.all([
+              tx.get(couponRef),
+              tx.get(redemptionRef),
+            ]);
+
+            const couponData = couponSnap.exists ? couponSnap.data() || {} : null;
+            if (redemptionSnap.exists && couponData?.singleUsePerUser !== false) {
+              throw new Error('Ya utilizaste este cupón anteriormente.');
+            }
+
+            if (couponSnap.exists) {
+              const nowMs = Date.now();
+              if (couponData.active === false) {
+                throw new Error('El cupón no existe o está inactivo.');
+              }
+              if (couponData.expiresAtMs && nowMs > Number(couponData.expiresAtMs)) {
+                throw new Error('El cupón ha expirado.');
+              }
+              if (
+                couponData.expiresAt &&
+                typeof couponData.expiresAt?.toMillis === 'function' &&
+                nowMs > couponData.expiresAt.toMillis()
+              ) {
+                throw new Error('El cupón ha expirado.');
+              }
+              if (
+                couponData.maxUses != null &&
+                Number.isFinite(Number(couponData.maxUses)) &&
+                Number(couponData.usedCount || 0) >= Number(couponData.maxUses)
+              ) {
+                throw new Error('El cupón alcanzó su límite máximo de usos.');
+              }
+              tx.update(couponRef, {
+                usedCount: FieldValue.increment(1),
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+            }
+
+            tx.set(redemptionRef, {
+              userId: decoded.uid,
+              code: verified.couponCode,
+              orderId,
+              redeemedAt: FieldValue.serverTimestamp(),
+            });
+            tx.set(orderRef, orderDocData);
+            tx.set(logisticsRef, logisticsDocData);
+          });
+          await cacheInvalidatePrefix(`schopy:v1:coupon:${verified.couponCode}`);
+        } else {
+          const batch = db.batch();
+          batch.set(orderRef, orderDocData);
+          batch.set(logisticsRef, logisticsDocData);
+          await batch.commit();
+        }
+
+        return res.status(200).json({
+          ok: true,
+          id: orderId,
+          verifiedOrder: {
+            id: orderId,
+            orderNumber: orderId,
+            items: verified.items,
+            subtotal: verified.subtotal,
+            discount: verified.discount,
+            couponCode: verified.couponCode,
+            shippingCost: verified.shippingCost,
+            shippingQuote: verified.shippingQuote,
+            carrier: assignedCompanyName,
+            taxes: verified.taxes,
+            total: verified.total,
+            paymentStatus: verified.paymentStatus,
+            status: verified.status,
+          },
+        });
+      } catch (err) {
+        return res.status(400).json({
+          error: err?.message || 'No se pudo verificar y procesar el pedido.',
+        });
+      }
+    })
 );
 
 // ─── 3. COOKIES DE SESIÓN HTTPONLY + TOKENS CSRF ──────────────────────────────
@@ -1209,10 +1272,6 @@ exports.recordLegalConsent = onRequest(FUNCTION_OPTS, async (req, res) =>
     });
     if (gate.handled) return;
 
-    if (gate.decoded?.email_verified !== true) {
-      return res.status(403).json({ error: 'Verifica tu correo antes de publicar reseñas.' });
-    }
-
     const body = req.body || {};
     const policyVersion = sanitizeInput(String(body.policyVersion || '2026.12.1'), 32);
     const tracking = body.trackingConsent || {};
@@ -1220,11 +1279,11 @@ exports.recordLegalConsent = onRequest(FUNCTION_OPTS, async (req, res) =>
     const notifications =
       body.notifications && typeof body.notifications === 'object'
         ? {
-            push: Boolean(body.notifications.push ?? true),
-            orders: Boolean(body.notifications.orders ?? true),
-            email: Boolean(body.notifications.email ?? body.marketingOptIn),
-            promos: Boolean(body.notifications.promos ?? body.marketingOptIn),
-          }
+          push: Boolean(body.notifications.push ?? true),
+          orders: Boolean(body.notifications.orders ?? true),
+          email: Boolean(body.notifications.email ?? body.marketingOptIn),
+          promos: Boolean(body.notifications.promos ?? body.marketingOptIn),
+        }
         : null;
     const record = {
       userId: gate.decoded.uid,
@@ -1274,79 +1333,79 @@ exports.recordLegalConsent = onRequest(FUNCTION_OPTS, async (req, res) =>
 exports.unsubscribeEmail = onRequest(
   { ...FUNCTION_OPTS, secrets: [...COMMON_SECRETS, 'UNSUBSCRIBE_HMAC_SECRET'] },
   async (req, res) =>
-  withServerSpan('unsubscribeEmail', req, res, {}, async () => {
-    applySecurityHeaders(res);
-    const db = getDb();
-    const ip = getClientIp(req);
+    withServerSpan('unsubscribeEmail', req, res, {}, async () => {
+      applySecurityHeaders(res);
+      const db = getDb();
+      const ip = getClientIp(req);
 
-    // 1. Baja autenticada desde la app (Configuración > Notificaciones)
-    if (req.method === 'POST' && req.headers?.authorization) {
-      const gate = await runSecurityGate(req, res, {
-        requireAuth: true,
-        rateKeyPrefix: 'unsub_auth',
-        maxHits: 10,
-        windowMs: 60_000,
-      });
-      if (gate.handled) return;
+      // 1. Baja autenticada desde la app (Configuración > Notificaciones)
+      if (req.method === 'POST' && req.headers?.authorization) {
+        const gate = await runSecurityGate(req, res, {
+          requireAuth: true,
+          rateKeyPrefix: 'unsub_auth',
+          maxHits: 10,
+          windowMs: 60_000,
+        });
+        if (gate.handled) return;
 
-      const email = String(gate.decoded.email || '').trim().toLowerCase();
-      await Promise.all([
-        db
-          .collection('users')
-          .doc(gate.decoded.uid)
-          .set(
-            {
-              notifications: { email: false, promos: false },
-              updatedAt: FieldValue.serverTimestamp(),
-            },
-            { merge: true }
-          ),
-        email
-          ? db.collection('email_unsubscribes').doc(sha256Hex(email)).set({
+        const email = String(gate.decoded.email || '').trim().toLowerCase();
+        await Promise.all([
+          db
+            .collection('users')
+            .doc(gate.decoded.uid)
+            .set(
+              {
+                notifications: { email: false, promos: false },
+                updatedAt: FieldValue.serverTimestamp(),
+              },
+              { merge: true }
+            ),
+          email
+            ? db.collection('email_unsubscribes').doc(sha256Hex(email)).set({
               emailHash: sha256Hex(email),
               uid: gate.decoded.uid,
               source: 'in_app',
               updatedAt: FieldValue.serverTimestamp(),
             })
-          : Promise.resolve(),
-      ]);
+            : Promise.resolve(),
+        ]);
 
-      return res.status(200).json({ ok: true, unsubscribed: true });
-    }
+        return res.status(200).json({ ok: true, unsubscribed: true });
+      }
 
-    // 2. Enlace directo GET o One-Click RFC 8058 POST con token HMAC
-    if (req.method !== 'GET' && req.method !== 'POST') {
-      return res.status(405).json({ error: 'Método no permitido.' });
-    }
+      // 2. Enlace directo GET o One-Click RFC 8058 POST con token HMAC
+      if (req.method !== 'GET' && req.method !== 'POST') {
+        return res.status(405).json({ error: 'Método no permitido.' });
+      }
 
-    const rl = await checkRateLimitServer({
-      key: `unsub_public:ip:${ip || 'unknown'}`,
-      maxHits: 10,
-      windowMs: 60_000,
-      db: isProdEnv() ? db : null,
-    });
-    applyRateLimitHeaders(res, rl);
-    if (!rl.allowed) {
-      return res.status(429).send('<h1>Demasiadas solicitudes. Intenta más tarde.</h1>');
-    }
+      const rl = await checkRateLimitServer({
+        key: `unsub_public:ip:${ip || 'unknown'}`,
+        maxHits: 10,
+        windowMs: 60_000,
+        db: isProdEnv() ? db : null,
+      });
+      applyRateLimitHeaders(res, rl);
+      if (!rl.allowed) {
+        return res.status(429).send('<h1>Demasiadas solicitudes. Intenta más tarde.</h1>');
+      }
 
-    const token = String(req.query?.token || req.body?.token || '').trim();
-    const check = verifyUnsubscribeToken(token);
-    if (!check.ok) {
-      return res.status(400).send('<h1>Enlace de baja inválido</h1>');
-    }
+      const token = String(req.query?.token || req.body?.token || '').trim();
+      const check = verifyUnsubscribeToken(token);
+      if (!check.ok) {
+        return res.status(400).send('<h1>Enlace de baja inválido</h1>');
+      }
 
-    // Un GET puede ser prefetched por escáneres de enlaces (Outlook Safe Links,
-    // antivirus, previews). No ejecutamos la baja en GET: mostramos una página
-    // de confirmación y la baja real ocurre por POST (también RFC 8058).
-    if (req.method === 'GET') {
-      const safeToken = token.replace(/[^A-Za-z0-9._~-]/g, '');
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      return res
-        .status(200)
-        .send(
-          '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">' +
+      // Un GET puede ser prefetched por escáneres de enlaces (Outlook Safe Links,
+      // antivirus, previews). No ejecutamos la baja en GET: mostramos una página
+      // de confirmación y la baja real ocurre por POST (también RFC 8058).
+      if (req.method === 'GET') {
+        const safeToken = token.replace(/[^A-Za-z0-9._~-]/g, '');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        return res
+          .status(200)
+          .send(
+            '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">' +
             '<meta name="robots" content="noindex,nofollow">' +
             '<meta name="viewport" content="width=device-width,initial-scale=1">' +
             '<title>Confirmar baja</title></head>' +
@@ -1357,49 +1416,49 @@ exports.unsubscribeEmail = onRequest(
             `<input type="hidden" name="token" value="${safeToken}">` +
             '<button type="submit" style="background:#BF4300;color:#fff;border:0;border-radius:8px;padding:12px 20px;font-size:16px;cursor:pointer;">Confirmar baja</button>' +
             '</form></body></html>'
-        );
-    }
-
-    let targetUid = check.uid;
-    if (!targetUid && check.email) {
-      try {
-        const userRecord = await getAuthAdmin().getUserByEmail(check.email);
-        targetUid = userRecord.uid;
-      } catch {
-        // Usuario podría no existir; igualmente registramos baja por hash
+          );
       }
-    }
 
-    const tasks = [];
-    if (check.email) {
-      tasks.push(
-        db.collection('email_unsubscribes').doc(sha256Hex(check.email)).set({
-          emailHash: sha256Hex(check.email),
-          uid: targetUid || null,
-          source: 'email_link',
-          ipHash: sha256Hex(ip || 'unknown'),
-          updatedAt: FieldValue.serverTimestamp(),
-        })
-      );
-    }
-    if (targetUid) {
-      tasks.push(
-        db
-          .collection('users')
-          .doc(targetUid)
-          .set(
-            {
-              notifications: { email: false, promos: false },
-              updatedAt: FieldValue.serverTimestamp(),
-            },
-            { merge: true }
-          )
-      );
-    }
-    await Promise.all(tasks);
+      let targetUid = check.uid;
+      if (!targetUid && check.email) {
+        try {
+          const userRecord = await getAuthAdmin().getUserByEmail(check.email);
+          targetUid = userRecord.uid;
+        } catch {
+          // Usuario podría no existir; igualmente registramos baja por hash
+        }
+      }
 
-    return res.status(200).json({ ok: true, unsubscribed: true });
-  })
+      const tasks = [];
+      if (check.email) {
+        tasks.push(
+          db.collection('email_unsubscribes').doc(sha256Hex(check.email)).set({
+            emailHash: sha256Hex(check.email),
+            uid: targetUid || null,
+            source: 'email_link',
+            ipHash: sha256Hex(ip || 'unknown'),
+            updatedAt: FieldValue.serverTimestamp(),
+          })
+        );
+      }
+      if (targetUid) {
+        tasks.push(
+          db
+            .collection('users')
+            .doc(targetUid)
+            .set(
+              {
+                notifications: { email: false, promos: false },
+                updatedAt: FieldValue.serverTimestamp(),
+              },
+              { merge: true }
+            )
+        );
+      }
+      await Promise.all(tasks);
+
+      return res.status(200).json({ ok: true, unsubscribed: true });
+    })
 );
 
 exports.deleteUserAccount = onRequest(FUNCTION_OPTS, async (req, res) =>
@@ -1538,7 +1597,7 @@ exports.deleteUserAccount = onRequest(FUNCTION_OPTS, async (req, res) =>
       },
     });
 
-    await getAuthAdmin().revokeRefreshTokens(uid).catch(() => {});
+    await getAuthAdmin().revokeRefreshTokens(uid).catch(() => { });
     await getAuthAdmin().deleteUser(uid);
     res.setHeader('Set-Cookie', buildClearSessionCookieHeader(isProdEnv()));
 
@@ -1597,17 +1656,11 @@ exports.submitProductReview = onRequest(FUNCTION_OPTS, async (req, res) =>
       return res.status(403).json({ error: 'Verifica tu correo antes de publicar reseñas.' });
     }
 
-    const body = req.body || {};
-    const rawProductId = String(body.productId || '').trim();
-    const productId = isValidId(rawProductId) ? rawProductId : null;
-    const rawVendorId = body.vendorId ? String(body.vendorId).trim() : null;
-    const vendorId = rawVendorId && isValidId(rawVendorId) ? rawVendorId : null;
-    const rating = Math.floor(Number(body.rating));
-    const comment = sanitizeInput(String(body.comment || ''), 1000);
-
-    if ((!productId && !vendorId) || !Number.isFinite(rating) || rating < 1 || rating > 5) {
-      return res.status(400).json({ error: 'Producto, vendedor o calificación inválida.' });
+    const validation = reviewsCore.validateReviewSubmission(req.body || {});
+    if (!validation.ok) {
+      return res.status(400).json({ error: validation.error });
     }
+    const { productId, vendorId, rating, comment } = validation.payload;
 
     const uid = gate.decoded.uid;
     const db = gate.db;
@@ -1679,80 +1732,229 @@ exports.submitProductReview = onRequest(FUNCTION_OPTS, async (req, res) =>
   })
 );
 
-exports.getCatalogPage = onRequest(
-  { ...FUNCTION_OPTS, secrets: SUPABASE_SECRETS },
-  async (req, res) =>
-  withServerSpan('getCatalogPage', req, res, {}, async () => {
+exports.quoteOrder = onRequest(FUNCTION_OPTS, async (req, res) =>
+  withServerSpan('quoteOrder', req, res, {}, async () => {
     const gate = await runSecurityGate(req, res, {
       requireAuth: false,
-      rateKeyPrefix: 'catalog_page',
-      maxHits: 60,
+      rateKeyPrefix: 'quote_order',
+      maxHits: 40,
+      windowMs: 60_000,
+    });
+    if (gate.handled) return;
+
+    const { db } = gate;
+    try {
+      const body = req.body || {};
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const couponCode = sanitizeInput(String(body.couponCode || ''), 32).toUpperCase();
+      const shipping = body.shipping && typeof body.shipping === 'object' ? body.shipping : {};
+      const productIds = rawItems.map((it) => String(it?.id || '').trim()).filter(isValidId);
+
+      const [catalogById, couponDoc, shippingCfg] = await Promise.all([
+        productIds.length > 0 ? fetchAuthoritativeCatalog(productIds, db) : Promise.resolve(new Map()),
+        loadCouponRecord(db, couponCode),
+        loadShippingConfig(db),
+      ]);
+
+      let decodedUid = null;
+      const authHeader = String(req.headers.authorization || '');
+      if (authHeader.startsWith('Bearer ')) {
+        try {
+          const decoded = await getAuth().verifyIdToken(authHeader.slice(7).trim());
+          decodedUid = decoded?.uid || null;
+        } catch {
+          decodedUid = null;
+        }
+      }
+
+      if (decodedUid && couponDoc && couponDoc.singleUsePerUser !== false) {
+        const redeemedSnap = await db
+          .collection('coupon_redemptions')
+          .doc(`${decodedUid}_${couponCode}`)
+          .get();
+        if (redeemedSnap.exists) {
+          return res.status(200).json({
+            ok: true,
+            couponValid: false,
+            couponError: 'Ya utilizaste este cupón anteriormente.',
+            discount: 0,
+            couponCode: '',
+          });
+        }
+      }
+
+      const pricedItems = rawItems
+        .map((raw) => {
+          const itemId = String(raw?.id || '').trim();
+          const prod = catalogById.get(itemId);
+          const qty = Math.max(1, Math.min(99, Math.floor(Number(raw?.quantity ?? raw?.qty ?? 1) || 1)));
+          const requestedColor = raw?.color ? sanitizeInput(String(raw.color), 40) : null;
+          const unitPrice = prod ? pricingCore.resolveUnitPrice(prod, requestedColor) : Number(raw?.price || 0);
+          if (!Number.isFinite(unitPrice) || unitPrice <= 0) return null;
+          return {
+            id: itemId,
+            price: unitPrice,
+            originalPrice: Number(prod?.price || raw?.originalPrice || 0) || 0,
+            quantity: qty,
+            vendorId: prod?.vendor_id || prod?.vendorId || raw?.vendorId || null,
+            category: prod?.category || raw?.category || '',
+            weightKg: Number(prod?.weightKg ?? prod?.weight ?? raw?.weightKg ?? 0) || 0,
+          };
+        })
+        .filter(Boolean);
+
+      const quote = pricingCore.computeOrderQuote({
+        items: pricedItems,
+        couponCode,
+        couponDoc,
+        shippingZones: shippingCfg.shippingZones,
+        shippingCompanies: shippingCfg.shippingCompanies,
+        globalSettings: shippingCfg.globalSettings,
+        destinationProvincia: sanitizeInput(String(shipping.provincia || ''), 100),
+        destinationCity: sanitizeInput(String(shipping.city || ''), 100),
+        destinationProvinciaId: shipping.provinciaId || null,
+        weightKg: body.weightKg != null ? Number(body.weightKg) : null,
+        now: Date.now(),
+        allowGlobalFallbackWithoutAddress: false,
+        throwOnCouponError: false,
+      });
+
+      return res.status(200).json({
+        ok: true,
+        ...quote,
+        couponRule: couponDoc ? pricingCore.normalizeCouponRule({ code: couponCode, ...couponDoc }) : null,
+      });
+    } catch (err) {
+      return res.status(400).json({ error: err?.message || 'No se pudo cotizar el pedido.' });
+    }
+  })
+);
+
+exports.listAvailableCoupons = onRequest(FUNCTION_OPTS, async (req, res) =>
+  withServerSpan('listAvailableCoupons', req, res, {}, async () => {
+    const gate = await runSecurityGate(req, res, {
+      requireAuth: false,
+      rateKeyPrefix: 'list_coupons',
+      maxHits: 40,
       windowMs: 60_000,
       allowedMethods: ['GET', 'POST'],
     });
     if (gate.handled) return;
 
-    const src = req.method === 'GET' ? req.query || {} : req.body || {};
-    const page = Math.max(0, Math.min(500, Math.floor(Number(src.page) || 0)));
-    const limitVal = Math.max(1, Math.min(50, Math.floor(Number(src.limit) || 24)));
-    const category = sanitizeInput(String(src.category || ''), 60);
-    const search = sanitizePostgrestSearch(src.q, 80);
-
-    const cacheKey = `schopy:v1:catalog:${page}:${limitVal}:${sha256Hex(`${category}:${search}`)}`;
-    const { value, cached } = await cacheGetOrSet(cacheKey, 60, async () => {
-      const supabase = getSupabaseReadConfig();
-      if (!supabase) {
-        return { items: [], page, limit: limitVal, hasMore: false };
-      }
-
-      const endpoint = new URL('/rest/v1/products', supabase.url);
-      endpoint.searchParams.set(
-        'select',
-        'id,title,price,sale_price,original_price,stock,category,vendor_id,image_url,is_top_store,created_at'
-      );
-      endpoint.searchParams.set('order', 'created_at.desc');
-      // Allow-list the public catalog instead of blocking a few known bad
-      // statuses: pending/draft/suspended/inactive products must never leak
-      // through the public, unauthenticated catalog endpoint.
-      endpoint.searchParams.set('or', '(status.is.null,status.eq.approved)');
-      if (category && category !== 'Todo') {
-        endpoint.searchParams.set('category', `eq.${category}`);
-      }
-      if (search) {
-        endpoint.searchParams.set('title', `ilike.*${search}*`);
-      }
-
-      const from = page * limitVal;
-      const to = from + limitVal - 1;
-      const resp = await fetchWithTimeout(
-        endpoint.toString(),
-        {
-          method: 'GET',
-          headers: {
-            apikey: supabase.key,
-            Authorization: `Bearer ${supabase.key}`,
-            Accept: 'application/json',
-            Range: `${from}-${to}`,
-          },
-        },
-        8_000
-      ).catch(() => null);
-
-      if (!resp || !resp.ok) {
-        return { items: [], page, limit: limitVal, hasMore: false };
-      }
-      const rows = await resp.json();
-      const items = Array.isArray(rows) ? rows : [];
-      return {
-        items,
-        page,
-        limit: limitVal,
-        hasMore: items.length === limitVal,
-      };
+    const { value } = await cacheGetOrSet('schopy:v1:public_coupons', 60, async () => {
+      const snap = await gate.db.collection('coupons').get();
+      const now = Date.now();
+      return snap.docs
+        .map((d) => pricingCore.normalizeCouponRule({ id: d.id, ...d.data() }))
+        .filter(
+          (c) =>
+            c &&
+            c.active &&
+            c.publicVisible &&
+            c.vendorId === 'global' &&
+            (!c.expiresAtMs || now <= c.expiresAtMs) &&
+            (c.maxUses == null || c.usedCount < c.maxUses)
+        );
     });
 
-    return res.status(200).json({ ok: true, cached, ...value });
+    return res.status(200).json({ ok: true, coupons: Array.isArray(value) ? value : [] });
   })
+);
+
+exports.getCatalogPage = onRequest(
+  { ...FUNCTION_OPTS, secrets: SUPABASE_SECRETS },
+  async (req, res) =>
+    withServerSpan('getCatalogPage', req, res, {}, async () => {
+      const gate = await runSecurityGate(req, res, {
+        requireAuth: false,
+        rateKeyPrefix: 'catalog_page',
+        maxHits: 60,
+        windowMs: 60_000,
+        allowedMethods: ['GET', 'POST'],
+      });
+      if (gate.handled) return;
+
+      const src = req.method === 'GET' ? req.query || {} : req.body || {};
+      const page = Math.max(0, Math.min(500, Math.floor(Number(src.page) || 0)));
+      const limitVal = Math.max(1, Math.min(50, Math.floor(Number(src.limit) || 24)));
+      const category = sanitizeInput(String(src.category || ''), 60);
+      const search = sanitizePostgrestSearch(src.q, 80);
+      const vendorId = isValidId(src.vendorId) ? String(src.vendorId) : '';
+      const onlyDeals = src.onlyDeals === true || src.onlyDeals === 'true';
+
+      const cacheKey = `schopy:v1:catalog:${page}:${limitVal}:${sha256Hex(`${category}:${search}:${vendorId}:${onlyDeals ? 1 : 0}`)}`;
+      const { value, cached } = await cacheGetOrSet(cacheKey, 60, async () => {
+        const supabase = getSupabaseReadConfig();
+        if (!supabase) {
+          return { items: [], page, limit: limitVal, hasMore: false };
+        }
+
+        const endpoint = new URL('/rest/v1/products', supabase.url);
+        endpoint.searchParams.set(
+          'select',
+          'id,title,description,brand,price,sale_price,original_price,stock,category,vendor_id,image_url,is_top_store,free_shipping,rating,sold,status,created_at'
+        );
+        endpoint.searchParams.set('order', 'created_at.desc');
+        endpoint.searchParams.set('or', catalogCore.PUBLIC_STATUS_POSTGREST_OR);
+        if (vendorId) {
+          endpoint.searchParams.set('vendor_id', `eq.${vendorId}`);
+        }
+        if (category && category !== 'Todo' && category !== 'Todas') {
+          endpoint.searchParams.set('category', `eq.${category}`);
+        }
+        if (onlyDeals) {
+          endpoint.searchParams.set('original_price', 'not.is.null');
+        }
+        if (search) {
+          endpoint.searchParams.set('title', `ilike.*${search}*`);
+        }
+
+        const from = page * limitVal;
+        const to = from + limitVal - 1;
+        const resp = await fetchWithTimeout(
+          endpoint.toString(),
+          {
+            method: 'GET',
+            headers: {
+              apikey: supabase.key,
+              Authorization: `Bearer ${supabase.key}`,
+              Accept: 'application/json',
+              Range: `${from}-${to}`,
+            },
+          },
+          8_000
+        ).catch(() => null);
+
+        if (!resp || !resp.ok) {
+          return { items: [], page, limit: limitVal, hasMore: false };
+        }
+        const rows = await resp.json();
+        const rawList = Array.isArray(rows) ? rows : [];
+        const items = rawList
+          .filter((row) => catalogCore.isProductPubliclyVisible(row))
+          .map((row) => {
+            const effectivePrice = Number(row.sale_price ?? row.price ?? 0) || 0;
+            const { discountPct, savings } = catalogCore.computeEffectiveDiscount(
+              effectivePrice,
+              row.original_price
+            );
+            return {
+              ...row,
+              discountPct,
+              savings,
+              createdAtMs: catalogCore.parseTimestampMs(row.created_at),
+            };
+          });
+        return {
+          items,
+          page,
+          limit: limitVal,
+          hasMore: rawList.length === limitVal,
+        };
+      });
+
+      return res.status(200).json({ ok: true, cached, ...value });
+    })
 );
 
 exports.purgeExpiredData = onRequest(FUNCTION_OPTS, async (req, res) =>
@@ -1778,6 +1980,172 @@ exports.purgeExpiredData = onRequest(FUNCTION_OPTS, async (req, res) =>
     });
 
     return res.status(200).json(result);
+  })
+);
+
+// ─── CANCELACIÓN DE ORDEN PERSISTIDA (Zero-Trust) ────────────────────────────
+exports.requestOrderCancellation = onRequest(FUNCTION_OPTS, async (req, res) =>
+  withServerSpan('requestOrderCancellation', req, res, {}, async () => {
+    const gate = await runSecurityGate(req, res, {
+      requireAuth: true,
+      rateKeyPrefix: 'cancel_order',
+      maxHits: 5,
+      windowMs: 60_000,
+    });
+    if (gate.handled) return;
+
+    const { decoded, db } = gate;
+    const body = req.body || {};
+    const orderId = String(body.orderId || '').trim();
+    if (!isValidId(orderId)) {
+      return res.status(400).json({ error: 'Identificador de orden inválido.' });
+    }
+
+    const orderRef = db.collection('orders').doc(orderId);
+    const orderSnap = await orderRef.get();
+    if (!orderSnap.exists) {
+      return res.status(404).json({ error: 'Orden no encontrada.' });
+    }
+
+    const order = { id: orderSnap.id, ...orderSnap.data() };
+    const evaluated = orderLifecycleCore.evaluateCancellationRequest({
+      order,
+      requesterUid: decoded.uid,
+      reason: body.reason || '',
+    });
+    if (!evaluated.ok) {
+      return res.status(400).json({ error: evaluated.error });
+    }
+
+    const batch = db.batch();
+    if (evaluated.mode === 'automatic') {
+      batch.update(orderRef, {
+        status: 'cancelled',
+        cancellationStatus: 'approved',
+        cancellationReason: evaluated.reason,
+        cancelledAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      const logisticsRef = db.collection('logistics_packages').doc(orderId);
+      const logisticsSnap = await logisticsRef.get().catch(() => null);
+      if (logisticsSnap?.exists) {
+        batch.update(logisticsRef, {
+          status: 'cancelled',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+    } else {
+      batch.update(orderRef, {
+        cancellationStatus: 'requested',
+        cancellationReason: evaluated.reason,
+        cancellationRequestedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      const ticketRef = db.collection('tickets').doc();
+      batch.set(ticketRef, {
+        type: 'order_cancellation',
+        orderId,
+        userId: decoded.uid,
+        customerEmail: decoded.email || '',
+        status: 'open',
+        subject: `Solicitud de cancelación #${orderId}`,
+        reason: evaluated.reason,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+
+    return res.status(200).json({
+      ok: true,
+      orderId,
+      mode: evaluated.mode,
+      status: evaluated.nextStatus,
+      cancellationStatus: evaluated.cancellationStatus,
+    });
+  })
+);
+
+// ─── DEVOLUCIÓN (RMA) PERSISTIDA (Zero-Trust) ────────────────────────────────
+exports.requestOrderReturn = onRequest(FUNCTION_OPTS, async (req, res) =>
+  withServerSpan('requestOrderReturn', req, res, {}, async () => {
+    const gate = await runSecurityGate(req, res, {
+      requireAuth: true,
+      rateKeyPrefix: 'return_order',
+      maxHits: 5,
+      windowMs: 60_000,
+    });
+    if (gate.handled) return;
+
+    const { decoded, db } = gate;
+    if (decoded?.email_verified !== true) {
+      return res.status(403).json({
+        error: 'Verifica tu correo antes de solicitar una devolución.',
+      });
+    }
+
+    const body = req.body || {};
+    const orderId = String(body.orderId || '').trim();
+    if (!isValidId(orderId)) {
+      return res.status(400).json({ error: 'Identificador de orden inválido.' });
+    }
+
+    const orderRef = db.collection('orders').doc(orderId);
+    const [orderSnap, existingReturnsSnap] = await Promise.all([
+      orderRef.get(),
+      db.collection('returns').where('orderId', '==', orderId).limit(5).get(),
+    ]);
+
+    if (!orderSnap.exists) {
+      return res.status(404).json({ error: 'Orden no encontrada.' });
+    }
+
+    const openStatuses = new Set(['requested', 'approved', 'pickup_scheduled', 'received']);
+    const hasActiveReturnRecord = existingReturnsSnap.docs.some((d) =>
+      openStatuses.has(String(d.data()?.status || '').toLowerCase())
+    );
+
+    const order = { id: orderSnap.id, ...orderSnap.data() };
+    const evaluated = orderLifecycleCore.evaluateReturnRequest({
+      order,
+      requesterUid: decoded.uid,
+      items: body.items,
+      reason: body.reason,
+      description: body.description,
+      hasOriginalPack: body.hasOriginalPack !== false,
+      hasTags: body.hasTags !== false,
+      refundMethod: body.refundMethod,
+      pickupMethod: body.pickupMethod,
+      evidence: body.evidence,
+      hasActiveReturnRecord,
+    });
+
+    if (!evaluated.ok) {
+      return res.status(400).json({ error: evaluated.error });
+    }
+
+    const returnId = 'DEV-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+    const returnRef = db.collection('returns').doc(returnId);
+
+    const batch = db.batch();
+    batch.set(returnRef, {
+      ...evaluated.returnRecord,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    batch.update(orderRef, {
+      returnStatus: 'requested',
+      activeReturnId: returnId,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
+
+    return res.status(200).json({
+      ok: true,
+      returnId,
+      status: 'requested',
+      estimatedRefund: evaluated.returnRecord.estimatedRefund,
+    });
   })
 );
 

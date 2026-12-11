@@ -25,7 +25,7 @@ const isAllowedUrl = (url) => {
   if (
     typeof __DEV__ !== 'undefined' &&
     __DEV__ &&
-    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url)
+    /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?(\/|$)/i.test(url)
   ) {
     return true;
   }
@@ -327,4 +327,43 @@ export const unsubscribeMarketingApi = (userToken) =>
     timeoutMs: 10_000,
     maxRetries: 1,
     actionName: 'unsubscribe_email',
+  });
+
+export const quoteOrderApi = (payload, userToken = null) =>
+  apiFetch(fnUrl('quoteOrder'), {
+    method: 'POST',
+    headers: userToken ? { Authorization: `Bearer ${userToken}` } : {},
+    body: payload,
+    timeoutMs: 12_000,
+    maxRetries: 1,
+    actionName: 'quote_order',
+  });
+
+export const listAvailableCouponsApi = () =>
+  apiFetch(fnUrl('listAvailableCoupons'), {
+    method: 'GET',
+    timeoutMs: 12_000,
+    maxRetries: 1,
+    actionName: 'list_available_coupons',
+    cacheTtlMs: 60_000,
+  });
+
+export const requestOrderCancellationApi = (userToken, payload) =>
+  apiFetch(fnUrl('requestOrderCancellation'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${userToken}` },
+    body: payload,
+    timeoutMs: 15_000,
+    maxRetries: 0,
+    actionName: 'request_order_cancellation',
+  });
+
+export const requestOrderReturnApi = (userToken, payload) =>
+  apiFetch(fnUrl('requestOrderReturn'), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${userToken}` },
+    body: payload,
+    timeoutMs: 20_000,
+    maxRetries: 0,
+    actionName: 'request_order_return',
   });

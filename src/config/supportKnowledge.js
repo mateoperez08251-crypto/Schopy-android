@@ -10,7 +10,7 @@ ENVÍOS:
 - Santo Domingo / Gran Santo Domingo: 24–48 horas
 - Zonas rurales / provincias lejanas: hasta 72 horas
 - Envío GRATIS en pedidos >= RD$1,500. Costo si < RD$1,500: RD$150 flat
-- Carriers: Caribe Express, Vimenpaq, mensajería interna Schopy
+- Empresas de envío: asignación automática a cualquier empresa de transporte registrada en RD
 - Seguimiento: Detalle del pedido → "Rastrear pedido"
 
 DEVOLUCIONES Y REEMBOLSOS:

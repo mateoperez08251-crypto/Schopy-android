@@ -7,11 +7,9 @@ import { SkeletonStoreList } from '../components/Skeleton';
 import { useStore } from '../store/useStore';
 import { useTheme } from "../theme/ThemeProvider";
 import { spacing, radius, layout } from '../theme/spacing';
-import { supabase } from '../config/supabaseConfig';
+import { getCachedVendor, fetchVendorsBatchCached } from '../utils/vendorCache';
 import { isValidResourceId } from '../utils/validators';
 import { sanitizeRouteId } from '../utils/safeLinking';
-
-const vendorNameCache = new Map();
 
 const FollowedStoresScreen = ({ navigation }) => {
   const { colors } = useTheme();
@@ -19,16 +17,29 @@ const FollowedStoresScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   
   const followedStores = useStore((s) => s.followedStores || []);
-  const [realNames, setRealNames] = useState(() => Object.fromEntries(vendorNameCache));
-  const [loading, setLoading] = useState(followedStores.length > 0 && vendorNameCache.size === 0);
+  const [realNames, setRealNames] = useState(() => {
+    const initial = {};
+    for (const entry of followedStores) {
+      const rawId = typeof entry === 'string' ? entry : entry?.id;
+      const id = sanitizeRouteId(rawId);
+      const cached = id ? getCachedVendor(id) : null;
+      if (cached?.store_name) {
+        initial[id] = cached.store_name;
+      }
+    }
+    return initial;
+  });
+  const [loading, setLoading] = useState(
+    followedStores.length > 0 && Object.keys(realNames).length === 0
+  );
 
   useEffect(() => {
     let active = true;
     const fetchNames = async () => {
       const idsToFetch = followedStores
-        .map((s) => (typeof s === 'string' ? s : s.id))
+        .map((s) => (typeof s === 'string' ? s : s?.id))
         .map((id) => sanitizeRouteId(id))
-        .filter((id) => isValidResourceId(id) && !vendorNameCache.has(id))
+        .filter((id) => isValidResourceId(id))
         .slice(0, 50);
 
       if (!idsToFetch.length) {
@@ -37,16 +48,15 @@ const FollowedStoresScreen = ({ navigation }) => {
       }
 
       try {
-        const { data } = await supabase
-          .from('public_vendors')
-          .select('id, store_name')
-          .in('id', idsToFetch);
-
-        if (data && active) {
-          data.forEach((v) => {
-            if (v?.id && v?.store_name) vendorNameCache.set(v.id, v.store_name);
-          });
-          setRealNames(Object.fromEntries(vendorNameCache));
+        const vendorMap = await fetchVendorsBatchCached(idsToFetch);
+        if (active && vendorMap) {
+          const next = {};
+          for (const id of idsToFetch) {
+            if (vendorMap[id]?.store_name) {
+              next[id] = vendorMap[id].store_name;
+            }
+          }
+          setRealNames((prev) => ({ ...prev, ...next }));
         }
       } catch {
         // Non-fatal

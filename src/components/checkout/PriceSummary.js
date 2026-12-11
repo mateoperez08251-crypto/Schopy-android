@@ -15,6 +15,7 @@ const PriceSummary = ({
   offerSavings = 0,
   discount = 0,
   shipping = 0,
+  shippingPending = false,
   taxes = 0,
   total = 0,
   itemCount = 0,
@@ -56,14 +57,14 @@ const PriceSummary = ({
 
         <View style={styles.row}>
           <Text style={styles.rowLabel}>Envío</Text>
-          <Text style={shipping === 0 ? styles.freeValue : styles.rowValue}>
-            {shipping === 0 ? 'Gratis' : fmtRD(shipping)}
+          <Text style={!shippingPending && shipping === 0 ? styles.freeValue : styles.rowValue}>
+            {shippingPending ? 'Según dirección' : shipping === 0 ? 'Gratis' : fmtRD(shipping)}
           </Text>
         </View>
 
         {taxes > 0 && (
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>ITBIS estimado</Text>
+            <Text style={styles.rowLabel}>Impuestos</Text>
             <Text style={styles.rowValue}>{fmtRD(taxes)}</Text>
           </View>
         )}
@@ -72,7 +73,7 @@ const PriceSummary = ({
       <View style={styles.divider} />
 
       <View style={styles.totalRow}>
-        <Text style={styles.totalLabel}>Total (ITBIS incluido)</Text>
+        <Text style={styles.totalLabel}>Total</Text>
         <Text style={styles.totalValue}>{fmtRD(total)}</Text>
       </View>
 

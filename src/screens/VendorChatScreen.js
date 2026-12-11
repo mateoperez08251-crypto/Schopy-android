@@ -10,8 +10,10 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Keyboard,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { auth, db } from '../config/firebaseConfig';
@@ -30,8 +32,9 @@ import {
   increment,
 } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
-import { submitProductReviewApi } from '../middleware/apiMiddleware';
+import { getAppReviewsService } from '../adapters/firebaseReviewsAdapter';
 import { sanitizeRouteId, sanitizeRouteText } from '../utils/safeLinking';
+import { getCachedVendor } from '../utils/vendorCache';
 
 const QUICK_REPLIES = [
   { label: '¿Tienen talla M?', text: '¿Tienen talla M?' },
@@ -147,21 +150,15 @@ const ReviewBubble = ({ item, isMe, colors, vendorId, productId, onSendReview })
     if (rating === 0 || submitting) return;
     setSubmitting(true);
     try {
-      const idToken = await auth.currentUser?.getIdToken().catch(() => null);
-      if (!idToken) {
-        alert('Inicia sesión de nuevo para enviar tu calificación.');
-        return;
-      }
-
       const cleanComment = sanitizeRouteText(comment, 1000);
-      const res = await submitProductReviewApi(idToken, {
+      const res = await getAppReviewsService().submitReview({
         productId: productId || null,
         vendorId,
         rating,
         comment: cleanComment,
       });
-      if (!res.ok) {
-        alert(res.error || 'No se pudo enviar la calificación.');
+      if (!res?.ok) {
+        alert(res?.error || 'No se pudo enviar la calificación.');
         return;
       }
       setSubmitted(true);
@@ -304,7 +301,15 @@ const ReviewBubble = ({ item, isMe, colors, vendorId, productId, onSendReview })
 const VendorChatScreen = ({ route, navigation }) => {
   const rawParams = route.params ?? {};
   const vendorId = sanitizeRouteId(rawParams.vendorId);
-  const vendorName = sanitizeRouteText(rawParams.vendorName, 80) || 'Tienda en Schopy';
+  const rawVendorName = sanitizeRouteText(rawParams.vendorName, 80);
+  const cachedVendor = getCachedVendor(vendorId);
+  const vendorName =
+    (!rawVendorName || rawVendorName === 'Tienda verificada'
+      ? cachedVendor?.store_name
+      : rawVendorName) ||
+    cachedVendor?.store_name ||
+    rawVendorName ||
+    'Tienda en Schopy';
   const rawProductName = sanitizeRouteText(rawParams.productName, 100);
   const productName = rawProductName || 'este producto';
   const safeProductId = sanitizeRouteId(rawParams.productId);
@@ -504,12 +509,17 @@ const VendorChatScreen = ({ route, navigation }) => {
   return (
     <View style={styles.safe}>
       {/* HEADER */}
-      <SafeAreaView edges={['top']} style={styles.headerSafe}>
+      <View style={[styles.headerSafe, { paddingTop: Math.max(insets.top, StatusBar.currentHeight || 28) }]}>
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <TouchableOpacity
               style={styles.backBtn}
-              onPress={() => navigation.goBack()}
+              delayPressIn={0}
+              hitSlop={8}
+              onPress={() => {
+                Keyboard.dismiss();
+                navigation.goBack();
+              }}
               accessibilityRole="button"
               accessibilityLabel="Volver a la tienda"
               activeOpacity={0.8}
@@ -546,7 +556,7 @@ const VendorChatScreen = ({ route, navigation }) => {
             <Text style={styles.onlinePillText}>En línea</Text>
           </View>
         </View>
-      </SafeAreaView>
+      </View>
 
       {/* PRODUCT CONTEXT STRIP */}
       {showProductStrip && (
@@ -584,7 +594,7 @@ const VendorChatScreen = ({ route, navigation }) => {
             style={styles.productViewBtn}
             onPress={() =>
               matchedProduct
-                ? navigation.navigate('Detail', { product: matchedProduct })
+                ? navigation.navigate('Detail', { id: matchedProduct.id })
                 : navigation.goBack()
             }
             activeOpacity={0.85}

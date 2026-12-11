@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { escapeHtml } from '../utils/validators';
+import { computeFiscalDocument, formatRD } from '../domain/orderPricing';
 
 const PRIMARY = '#B85021';
 const DARK    = '#262629';
@@ -16,7 +17,6 @@ const BORDER  = '#F2F3F6';
 const BG      = '#F6F7F9';
 
 /* ── helpers ── */
-const USD_TO_DOP = 59.0;
 const parseNum = (val) => {
   if (typeof val === 'number') return isNaN(val) ? 0 : val;
   if (!val) return 0;
@@ -24,10 +24,7 @@ const parseNum = (val) => {
   const parsed = parseFloat(str);
   return isNaN(parsed) ? 0 : parsed;
 };
-const fmt = (n) => {
-  const inDop = parseNum(n) * USD_TO_DOP;
-  return `RD$ ${inDop.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
-};
+const fmt = (n) => formatRD(parseNum(n));
 
 const formatDRDate = (dateVal) => {
   if (!dateVal) return '';
@@ -50,15 +47,17 @@ const ReceiptModal = ({ visible, onClose, order }) => {
     id: '1', name: order.store ?? 'Artículo', qty: order.qty ?? 1, price: order.total ?? 0,
     image: order.image ?? 'https://picsum.photos/100'
   }];
-  const subtotal = items.reduce((acc, i) => acc + (parseNum(i.price) * parseNum(i.quantity || i.qty || 1)), 0);
-  const shipping = 0.00;
-  const tax = +(subtotal * 0.07).toFixed(2);
-  const total = +(subtotal + shipping + tax).toFixed(2);
+  const fiscalDoc = computeFiscalDocument(order);
+  const subtotal = fiscalDoc.subtotal;
+  const discount = fiscalDoc.discount;
+  const shipping = fiscalDoc.shippingCost;
+  const tax = fiscalDoc.taxes;
+  const total = fiscalDoc.total;
 
   const handleShare = async () => {
     try {
-      const safeOrderId = escapeHtml(order.id);
-      const isPaid = order.paymentStatus === 'paid';
+      const safeOrderId = escapeHtml(fiscalDoc.shortId);
+      const isPaid = fiscalDoc.isPaid;
       const totalLabel = isPaid ? 'TOTAL PAGADO' : 'TOTAL PENDIENTE';
 
       const htmlContent = `
@@ -92,7 +91,9 @@ const ReceiptModal = ({ visible, onClose, order }) => {
               
               <div class="divider"></div>
               <div class="item"><span>Subtotal</span><span>${escapeHtml(fmt(subtotal))}</span></div>
-              <div class="item"><span>Impuestos</span><span>${escapeHtml(fmt(tax))}</span></div>
+              ${discount > 0 ? `<div class="item"><span>Descuento</span><span>- ${escapeHtml(fmt(discount))}</span></div>` : ''}
+              <div class="item"><span>Envío</span><span>${shipping === 0 ? 'Gratis' : escapeHtml(fmt(shipping))}</span></div>
+              ${tax > 0 ? `<div class="item"><span>Impuestos</span><span>${escapeHtml(fmt(tax))}</span></div>` : ''}
               <div class="divider"></div>
               
               <div class="total-row"><span>${totalLabel}</span><span>${escapeHtml(fmt(total))}</span></div>
@@ -155,7 +156,7 @@ const ReceiptModal = ({ visible, onClose, order }) => {
                 
                 <View style={s.row}>
                   <Text style={s.label}>ID de pedido:</Text>
-                  <Text style={s.val}>{order.id}080205731</Text>
+                  <Text style={s.val}>{fiscalDoc.orderId}</Text>
                 </View>
                 <View style={s.row}>
                   <Text style={s.label}>Tiempo de la orden:</Text>
@@ -180,14 +181,22 @@ const ReceiptModal = ({ visible, onClose, order }) => {
                   <Text style={s.label}>Subtotal:</Text>
                   <Text style={s.val}>{fmt(subtotal)}</Text>
                 </View>
+                {discount > 0 && (
+                  <View style={s.row}>
+                    <Text style={s.label}>Descuento:</Text>
+                    <Text style={s.val}>- {fmt(discount)}</Text>
+                  </View>
+                )}
                 <View style={s.row}>
                   <Text style={s.label}>Tarifa de envío:</Text>
-                  <Text style={s.val}>{fmt(shipping)}</Text>
+                  <Text style={s.val}>{shipping === 0 ? 'Gratis' : fmt(shipping)}</Text>
                 </View>
-                <View style={s.row}>
-                  <Text style={s.label}>Impuesto:</Text>
-                  <Text style={s.val}>{fmt(tax)}</Text>
-                </View>
+                {tax > 0 && (
+                  <View style={s.row}>
+                    <Text style={s.label}>Impuesto:</Text>
+                    <Text style={s.val}>{fmt(tax)}</Text>
+                  </View>
+                )}
                 
                 <View style={[s.row, { marginTop: 8 }]}>
                   <Text style={s.totalLabel}>Total:</Text>

@@ -29,13 +29,6 @@ const ProfileSettingsScreen = ({ navigation }) => {
   const userProfile = useStore((s) => s.userProfile);
   const updateUserName = useStore((s) => s.updateUserName);
   const updateUserProfile = useStore((s) => s.updateUserProfile);
-  const subscribeProfile = useStore((s) => s.subscribeProfile);
-  const unsubscribeProfile = useStore((s) => s.unsubscribeProfile);
-
-  useEffect(() => {
-    subscribeProfile();
-    return () => unsubscribeProfile();
-  }, [subscribeProfile, unsubscribeProfile]);
 
   const [username, setUsername] = useState(userProfile?.username || '');
   const [name, setName] = useState(user?.name || user?.displayName || '');

@@ -1,49 +1,26 @@
 import { supabase } from '../../config/supabaseConfig';
-import { sanitizeText } from '../../utils/validators';
-import { optimizeImageUrl } from '../../utils/imageOptimizer';
+import { getAppCatalogService } from '../../adapters/supabaseCatalogAdapter';
+import { DEFAULT_CATEGORIES } from '../../domain/catalog';
 
-const SAFE_URL_RE = /^https:\/\/.+/i;
-const safeUrl = (u) => (typeof u === 'string' && SAFE_URL_RE.test(u.trim()) ? u.trim() : '');
 const PRODUCT_PAGE_SIZE = 24;
 
 let _productsInFlight = null;
 let _categoriesInFlight = null;
 
-function mapSupabaseProduct(p) {
-  const firstArrayImg = Array.isArray(p.images) ? p.images.find((u) => safeUrl(u)) : '';
-  const rawImg = safeUrl(p.image_url || p.image || firstArrayImg || '');
-  const imgUrl = rawImg ? optimizeImageUrl(rawImg, { width: 600, quality: 80 }) : '';
-  return {
-    id: p.id,
-    ...p,
-    title: p.title,
-    description: p.description,
-    originalPrice: p.original_price ? Number(p.original_price) : undefined,
-    salePrice: p.sale_price ? Number(p.sale_price) : undefined,
-    price: Number(p.sale_price ?? p.price ?? 0),
-    stock: p.stock,
-    minimumStock: p.minimum_stock,
-    category: p.category,
-    vendorId: p.vendor_id,
-    status: p.status,
-    imageUrl: imgUrl,
-    image: imgUrl,
-    images: p.images,
-    kitImages: p.kit_images,
-    colores: p.colores,
-    dimensiones: p.dimensiones,
-    detalles: p.detalles,
-    specs: p.specs,
-    variants: p.variants,
-    flashDeal: p.flash_deal,
-    lastDay: p.last_day,
-    isTopStore: p.is_top_store,
-    sku: p.sku,
-    location: p.location,
-    inspectionStatus: p.inspection_status,
-    createdAt: p.created_at,
-    name: sanitizeText(p.title || p.name || '', 150),
-  };
+function mergeCatalogItems(existing, incoming) {
+  const incomingList = Array.isArray(incoming) ? incoming : [];
+  if (incomingList.length === 0) return existing;
+
+  const incomingById = new Map(incomingList.map((item) => [String(item.id), item]));
+  const updated = existing.map((item) => {
+    const replacement = incomingById.get(String(item.id));
+    if (replacement) {
+      incomingById.delete(String(item.id));
+      return replacement;
+    }
+    return item;
+  });
+  return [...updated, ...Array.from(incomingById.values())];
 }
 
 export const createProductsSlice = (set, get) => ({
@@ -54,7 +31,7 @@ export const createProductsSlice = (set, get) => ({
   loadingMoreProducts: false,
   productsUnsub: null,
 
-  categories: ['Todo', 'Electrónica', 'Hogar', 'Moda', 'Belleza', 'Juguetes'],
+  categories: [...DEFAULT_CATEGORIES],
   rawCategories: [],
   categoriesLoaded: false,
   categoriesUnsub: null,
@@ -62,27 +39,12 @@ export const createProductsSlice = (set, get) => ({
   fetchProductsPage: async (page = 0, { replace = false } = {}) => {
     if (_productsInFlight) return _productsInFlight;
 
-    const from = Math.max(0, page) * PRODUCT_PAGE_SIZE;
-    const to = from + PRODUCT_PAGE_SIZE - 1;
-
     _productsInFlight = (async () => {
       try {
-        const { data, error } = await supabase
-          .from('products')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .range(from, to);
-
-        if (error) {
-          if (typeof __DEV__ !== 'undefined' && __DEV__) {
-            console.warn('Error fetching products:', error?.message || error);
-          }
-          set({ productsLoaded: true, loadingMoreProducts: false });
-          return;
-        }
-
-        const items = Array.isArray(data) ? data.map(mapSupabaseProduct) : [];
-        const hasMore = items.length === PRODUCT_PAGE_SIZE;
+        const { items, hasMore } = await getAppCatalogService().fetchCatalogPage({
+          page,
+          limit: PRODUCT_PAGE_SIZE,
+        });
 
         set((s) => {
           if (replace || page === 0) {
@@ -132,33 +94,64 @@ export const createProductsSlice = (set, get) => ({
     await get().fetchProductsPage(0, { replace: true });
   },
 
+  fetchProductById: async (productId) => {
+    const product = await getAppCatalogService().fetchProductById(productId);
+    if (!product) return null;
+
+    set((s) => ({
+      products: mergeCatalogItems(s.products, [product]),
+    }));
+    if (typeof get()._applyWishlist === 'function') {
+      get()._applyWishlist();
+    }
+    return product;
+  },
+
+  searchCatalogRemote: async (options = {}) => {
+    const localProducts = get().products || [];
+    const result = await getAppCatalogService().searchCatalog({
+      ...options,
+      localProducts,
+    });
+
+    if (result.items.length > 0) {
+      set((s) => ({
+        products: mergeCatalogItems(s.products, result.items),
+      }));
+      if (typeof get()._applyWishlist === 'function') {
+        get()._applyWishlist();
+      }
+    }
+    return result;
+  },
+
+  fetchVendorProducts: async (vendorId, options = {}) => {
+    const items = await getAppCatalogService().fetchVendorProducts(vendorId, options);
+    if (items.length > 0) {
+      set((s) => ({
+        products: mergeCatalogItems(s.products, items),
+      }));
+      if (typeof get()._applyWishlist === 'function') {
+        get()._applyWishlist();
+      }
+    }
+    return items;
+  },
+
   fetchCategories: async () => {
     if (_categoriesInFlight) return _categoriesInFlight;
 
     _categoriesInFlight = (async () => {
       try {
-        const { data, error } = await supabase
-          .from('categories')
-          .select('*')
-          .order('order_index', { ascending: true });
-        if (!error && data) {
-          const items = data.map((c) => ({
-            ...c,
-            imageUrl: c.image_url,
-            orderIndex: c.order_index,
-            createdAt: c.created_at,
-          }));
-
-          if (items.length > 0) {
-            const parentCategories = items.map((c) => c.name);
-            set({
-              rawCategories: items,
-              categories: ['Todo', ...parentCategories],
-              categoriesLoaded: true,
-            });
-          } else {
-            set({ categoriesLoaded: true });
-          }
+        const { rawCategories, categories } = await getAppCatalogService().fetchCategories();
+        if (rawCategories.length > 0) {
+          set({
+            rawCategories,
+            categories,
+            categoriesLoaded: true,
+          });
+        } else {
+          set({ categoriesLoaded: true });
         }
       } finally {
         _categoriesInFlight = null;
@@ -169,7 +162,6 @@ export const createProductsSlice = (set, get) => ({
   },
 
   subscribeProducts: () => {
-    // Lanzar carga inicial de catálogo y categorías en paralelo con deduplicación
     Promise.allSettled([
       get().fetchProductsPage(0, { replace: true }),
       get().fetchCategories(),

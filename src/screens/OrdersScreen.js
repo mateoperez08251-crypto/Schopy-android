@@ -15,32 +15,13 @@ import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme/spacing';
 import ConfirmModal from '../components/ConfirmModal';
 import RefundDecisionModal from '../components/RefundDecisionModal';
+import { projectOrderLifecycle } from '../domain/orderLifecycle';
 
 const fmtRD = (value) =>
   `RD$ ${Number(value || 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-
-const isDeliveredStatus = (status = '') => {
-  const s = String(status).toLowerCase();
-  return s === 'delivered' || s === 'entregado' || s === 'completed' || s === 'completado';
-};
-
-const isCancelledStatus = (status = '') => {
-  const s = String(status).toLowerCase();
-  return s === 'cancelled' || s === 'cancelado' || s === 'returned' || s === 'devuelto';
-};
-
-const getStatusLabel = (status = '') => {
-  const s = String(status).toLowerCase();
-  if (isDeliveredStatus(s)) return 'Entregado';
-  if (isCancelledStatus(s)) return 'Cancelado';
-  if (s === 'pending' || s === 'pendiente' || s === 'processing' || s === 'procesando') {
-    return 'Preparando pedido';
-  }
-  return 'En ruta RD';
-};
 
 const OrdersScreen = ({ navigation }) => {
   const { colors } = useTheme();
@@ -51,37 +32,29 @@ const OrdersScreen = ({ navigation }) => {
   const ordersLoading = useStore((s) => s.ordersLoading);
   const hasMoreOrders = useStore((s) => s.hasMoreOrders);
   const hasUnreadNotifications = useStore((s) => s.hasUnreadNotifications);
-  const subscribeOrders = useStore((s) => s.subscribeOrders);
-  const unsubscribeOrders = useStore((s) => s.unsubscribeOrders);
   const loadMoreOrders = useStore((s) => s.loadMoreOrders);
 
   const [filter, setFilter] = useState('all');
   const [modalConfig, setModalConfig] = useState(null);
   const [refundOrder, setRefundOrder] = useState(null);
 
-  useEffect(() => {
-    subscribeOrders();
-    return () => {
-      unsubscribeOrders();
-    };
-  }, [subscribeOrders, unsubscribeOrders]);
-
   const counts = useMemo(() => {
     let shipping = 0;
     let delivered = 0;
     for (const o of orders) {
-      if (isDeliveredStatus(o.status)) delivered += 1;
-      else if (!isCancelledStatus(o.status)) shipping += 1;
+      const proj = projectOrderLifecycle(o);
+      if (proj.isDelivered) delivered += 1;
+      else if (proj.isActive) shipping += 1;
     }
     return { all: orders.length, shipping, delivered };
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
     if (filter === 'all') return orders;
-    if (filter === 'delivered') return orders.filter((o) => isDeliveredStatus(o.status));
-    return orders.filter(
-      (o) => !isDeliveredStatus(o.status) && !isCancelledStatus(o.status)
-    );
+    if (filter === 'delivered') {
+      return orders.filter((o) => projectOrderLifecycle(o).isDelivered);
+    }
+    return orders.filter((o) => projectOrderLifecycle(o).isActive);
   }, [orders, filter]);
 
   const FILTERS = useMemo(
@@ -95,39 +68,55 @@ const OrdersScreen = ({ navigation }) => {
 
   const openOrderMenu = useCallback(
     (order) => {
-      const shortId = String(order.id || '').slice(0, 8).toUpperCase();
+      const proj = projectOrderLifecycle(order);
+      const options = [
+        {
+          text: 'Ver detalles del envío',
+          style: 'primary',
+          onPress: () => {
+            setModalConfig(null);
+            navigation.navigate('OrderDetail', { order });
+          },
+        },
+      ];
+      if (proj.canReturn) {
+        options.push({
+          text: 'Solicitar devolución',
+          onPress: () => {
+            setModalConfig(null);
+            navigation.navigate('ReturnRequestScreen', { order });
+          },
+        });
+      } else if (proj.canCancel) {
+        options.push({
+          text: 'Solicitar cancelación',
+          onPress: () => {
+            setModalConfig(null);
+            navigation.navigate('CancelRequestScreen', { order });
+          },
+        });
+      }
+      options.push(
+        {
+          text: 'Ayuda con este pedido',
+          onPress: () => {
+            setModalConfig(null);
+            navigation.navigate('Support', { orderId: order.id });
+          },
+        },
+        {
+          text: 'Cerrar',
+          style: 'cancel',
+          onPress: () => setModalConfig(null),
+        }
+      );
+
       setModalConfig({
-        title: `Orden #${shortId}`,
-        message: 'Elige una acción para este pedido.',
-        options: [
-          {
-            text: 'Ver detalles del envío',
-            style: 'primary',
-            onPress: () => {
-              setModalConfig(null);
-              navigation.navigate('OrderDetail', { order });
-            },
-          },
-          {
-            text: 'Devolver o cancelar',
-            onPress: () => {
-              setModalConfig(null);
-              setRefundOrder(order);
-            },
-          },
-          {
-            text: 'Ayuda con este pedido',
-            onPress: () => {
-              setModalConfig(null);
-              navigation.navigate('Support', { orderId: order.id });
-            },
-          },
-          {
-            text: 'Cerrar',
-            style: 'cancel',
-            onPress: () => setModalConfig(null),
-          },
-        ],
+        title: `Orden #${proj.shortId}`,
+        message: proj.postSaleBadge
+          ? `Estado actual: ${proj.postSaleBadge}.`
+          : 'Elige una acción para este pedido.',
+        options,
       });
     },
     [navigation]
@@ -137,14 +126,16 @@ const OrdersScreen = ({ navigation }) => {
     ({ item: order }) => {
       const items = Array.isArray(order.items) ? order.items : [];
       const firstItem = items[0] || {};
-      const shortId = String(order.id || '').slice(0, 8).toUpperCase() || 'SCH-000';
+      const proj = projectOrderLifecycle(order);
+      const shortId = proj.shortId;
       const totalVal =
         order.total ??
         order.amount ??
         items.reduce((acc, it) => acc + (Number(it.price) || 0) * (it.quantity || 1), 0);
-      const delivered = isDeliveredStatus(order.status);
-      const cancelled = isCancelledStatus(order.status);
-      const statusLabel = getStatusLabel(order.status);
+      const delivered = proj.isDelivered;
+      const cancelled = proj.isCancelled;
+      const refunded = proj.isRefunded;
+      const statusLabel = proj.postSaleBadge || proj.statusLabel;
 
       if (delivered) {
         return (
@@ -159,7 +150,7 @@ const OrdersScreen = ({ navigation }) => {
                 <Text style={styles.orderCode}>{`Orden #${shortId}`}</Text>
               </View>
               <View style={styles.deliveredPill}>
-                <Text style={styles.deliveredPillText}>Entregado</Text>
+                <Text style={styles.deliveredPillText}>{proj.postSaleBadge || 'Entregado'}</Text>
               </View>
             </View>
 
@@ -214,9 +205,8 @@ const OrdersScreen = ({ navigation }) => {
         );
       }
 
-      const guideCode =
-        order.trackingCode || `CE-809-${String(order.id || '000000').slice(0, 6).toUpperCase()}`;
-      const carrierName = order.carrier || 'Caribe Express';
+      const guideCode = proj.trackingDisplay;
+      const carrierName = proj.carrierName;
       const shippingObj = order.shipping || {};
       const addrLine =
         [
@@ -235,9 +225,9 @@ const OrdersScreen = ({ navigation }) => {
           <View style={styles.activeTopRow}>
             <View style={styles.carrierIconCircle}>
               <Ionicons
-                name={cancelled ? 'close-circle-outline' : 'car-outline'}
+                name={cancelled ? 'close-circle-outline' : refunded ? 'refresh-circle-outline' : 'car-outline'}
                 size={18}
-                color={cancelled ? colors.danger : colors.primary}
+                color={cancelled ? colors.danger : refunded ? colors.textSecondary : colors.primary}
               />
             </View>
             <View style={styles.carrierMetaCol}>
@@ -248,18 +238,30 @@ const OrdersScreen = ({ navigation }) => {
                 {`Orden #${shortId}${order.date ? ` · ${order.date}` : ''}`}
               </Text>
             </View>
-            <View style={[styles.statusPill, cancelled && styles.cancelledPill]}>
-              <Text style={[styles.statusPillText, cancelled && styles.cancelledPillText]}>
+            <View
+              style={[
+                styles.statusPill,
+                cancelled && styles.cancelledPill,
+                refunded && styles.refundedPill,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusPillText,
+                  cancelled && styles.cancelledPillText,
+                  refunded && styles.refundedPillText,
+                ]}
+              >
                 {statusLabel}
               </Text>
             </View>
           </View>
 
-          {!cancelled && (
+          {proj.isActive && (
             <View style={styles.etaBanner}>
               <Ionicons name="time-outline" size={15} color={colors.success} />
               <Text style={styles.etaText} numberOfLines={1}>
-                {order.etaText || 'Entrega estimada en 24–48 horas (RD)'}
+                {proj.etaLabel}
               </Text>
             </View>
           )}
@@ -316,7 +318,7 @@ const OrdersScreen = ({ navigation }) => {
 
           <View style={styles.activeFooter}>
             <View>
-              <Text style={styles.totalLabel}>Total pagado</Text>
+              <Text style={styles.totalLabel}>{proj.totalLabel}</Text>
               <Text style={styles.totalValue}>{fmtRD(totalVal)}</Text>
             </View>
 
@@ -629,6 +631,14 @@ const getStyles = (colors) =>
     },
     cancelledPillText: {
       color: colors.danger,
+    },
+    refundedPill: {
+      backgroundColor: colors.surfaceDim,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    refundedPillText: {
+      color: colors.textSecondary,
     },
     etaBanner: {
       flexDirection: 'row',

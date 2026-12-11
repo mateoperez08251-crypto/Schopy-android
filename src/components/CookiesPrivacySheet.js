@@ -4,9 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStore } from '../store/useStore';
-import { auth } from '../config/firebaseConfig';
-import { recordLegalConsentApi } from '../middleware/apiMiddleware';
-import { LEGAL_POLICY_VERSION } from '../config/legalPolicies';
+import { getAppPrivacyService } from '../adapters/firebasePrivacyAdapter';
 
 const CookiesPrivacySheet = ({ visible, onClose }) => {
   const { colors } = useTheme();
@@ -14,7 +12,6 @@ const CookiesPrivacySheet = ({ visible, onClose }) => {
   const insets = useSafeAreaInsets();
 
   const trackingConsent = useStore((s) => s.trackingConsent);
-  const setTrackingConsent = useStore((s) => s.setTrackingConsent);
 
   const [analytics, setAnalytics] = useState(Boolean(trackingConsent?.analytics));
   const [personalization, setPersonalization] = useState(Boolean(trackingConsent?.personalization));
@@ -31,25 +28,9 @@ const CookiesPrivacySheet = ({ visible, onClose }) => {
   if (!visible) return null;
 
   const persistAndClose = async (nextValues) => {
-    setTrackingConsent(nextValues);
     onClose();
-
     try {
-      const fbUser = auth?.currentUser;
-      if (fbUser) {
-        const token = await fbUser.getIdToken().catch(() => null);
-        if (token) {
-          await recordLegalConsentApi(token, {
-            acceptedTerms: true,
-            acceptedPrivacy: true,
-            policyVersion: LEGAL_POLICY_VERSION,
-            trackingConsent: {
-              essential: true,
-              ...nextValues,
-            },
-          }).catch(() => {});
-        }
-      }
+      await getAppPrivacyService().saveTrackingConsent(nextValues);
     } catch {
       // Non-fatal
     }

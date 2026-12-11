@@ -1,0 +1,25 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: schopy-loadtest-redis
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  k6:
+    image: grafana/k6:latest
+    container_name: schopy-loadtest-k6
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./loadtests:/scripts:ro
+    environment:
+      TARGET_BASE_URL: ${TARGET_BASE_URL:-http://host.docker.internal:5001/schopy/us-central1}
+      PROFILE: ${PROFILE:-smoke}
+    command: ["run", "/scripts/k6-catalog-checkout.js"]
+

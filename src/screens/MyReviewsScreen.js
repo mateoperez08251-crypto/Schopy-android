@@ -10,11 +10,11 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { collection, query, where, getDocs } from 'firebase/firestore';
-import { db } from '../config/firebaseConfig';
 import { useStore } from '../store/useStore';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius } from '../theme/spacing';
+import { projectOrderLifecycle } from '../domain/orderLifecycle';
+import { getAppReviewsService } from '../adapters/firebaseReviewsAdapter';
 import RateOrderModal from '../components/RateOrderModal';
 
 const fmtRD = (value) =>
@@ -22,11 +22,6 @@ const fmtRD = (value) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-
-const isDelivered = (status = '') => {
-  const s = String(status).toLowerCase();
-  return s === 'delivered' || s === 'entregado' || s === 'completed' || s === 'completado';
-};
 
 const MyReviewsScreen = ({ route, navigation }) => {
   const { colors } = useTheme();
@@ -57,15 +52,7 @@ const MyReviewsScreen = ({ route, navigation }) => {
         return;
       }
       try {
-        const q = query(
-          collection(db, 'reviews'),
-          where('userId', '==', user.uid)
-        );
-        const snap = await getDocs(q);
-        const fetched = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-        fetched.sort(
-          (a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
-        );
+        const fetched = await getAppReviewsService().listUserReviews(user.uid);
         if (active) setReviews(fetched);
       } catch {
         // Sin fallo bloqueante en carga de historial
@@ -88,7 +75,7 @@ const MyReviewsScreen = ({ route, navigation }) => {
     return orders.filter((o) => {
       const items = Array.isArray(o.items) ? o.items : [];
       if (items.length === 0) return false;
-      const delivered = isDelivered(o.status);
+      const delivered = projectOrderLifecycle(o).isDelivered;
       const hasUnreviewed = items.some((it) => !reviewedProductIds.has(String(it.id)));
       return delivered && hasUnreviewed;
     });
@@ -273,7 +260,7 @@ const MyReviewsScreen = ({ route, navigation }) => {
                     {expanded && (
                       <View style={styles.detailDrawer}>
                         <Text style={styles.detailLine}>
-                          {`• Courier: ${order.carrier || 'Caribe Express'}${order.shipping?.city ? ` (${order.shipping.city})` : ''}`}
+                          {`• Empresa de envío: ${order.carrier || order.shipping?.courier || 'Asignada automáticamente'}${order.shipping?.city ? ` (${order.shipping.city})` : ''}`}
                         </Text>
                         <Text style={styles.detailLine}>
                           {`• Total pagado: ${fmtRD(totalVal)}`}
@@ -309,9 +296,7 @@ const MyReviewsScreen = ({ route, navigation }) => {
             {reviews.map((item) => {
               const product = products.find((p) => p.id === item.productId);
               const productName = product?.name || 'Producto Schopy';
-              const dateStr = item.createdAt?.toDate
-                ? item.createdAt.toDate().toLocaleDateString('es-DO')
-                : '';
+              const dateStr = item.dateLabel || '';
 
               return (
                 <View key={item.id} style={styles.publishedCard}>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   RefreshControl,
+  Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,7 +14,8 @@ import SearchBar from '../components/SearchBar';
 import CategoryChipsRow from '../components/CategoryChipsRow';
 import ProductCard from '../components/ProductCard';
 import { SkeletonProductGrid } from '../components/Skeleton';
-import FilterModal, { DEFAULT_FILTERS, applyFilters, countActiveFilters } from '../components/FilterModal';
+import FilterModal, { DEFAULT_FILTERS, countActiveFilters } from '../components/FilterModal';
+import { filterAndRankCatalog } from '../domain/catalog';
 import { useStore } from '../store/useStore';
 import { useTheme } from '../theme/ThemeProvider';
 import { spacing, layout } from '../theme/spacing';
@@ -36,12 +38,30 @@ const ShoppingScreen = ({ navigation, route }) => {
   const [sortIdx, setSortIdx] = useState(0);
   const products = useStore((s) => s.products);
   const productsLoaded = useStore((s) => s.productsLoaded);
+  const searchCatalogRemote = useStore((s) => s.searchCatalogRemote);
   const hasUnreadNotifications = useStore((s) => s.hasUnreadNotifications);
   const [loading, setLoading] = useState(!productsLoaded && products.length === 0);
   const [refreshing, setRefreshing] = useState(false);
   const [filters, setFilters] = useState({ ...DEFAULT_FILTERS });
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const trackSearch = useStore((s) => s.trackSearch);
+
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (typeof searchCatalogRemote !== 'function') return undefined;
+    if (trimmed.length < 2 && category === 'Todo' && !filters.onlyDeals) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      searchCatalogRemote({
+        query: trimmed,
+        category,
+        onlyDeals: filters.onlyDeals,
+        limit: 48,
+      }).catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, category, filters.onlyDeals, searchCatalogRemote]);
 
   useEffect(() => {
     if (initialSearch) {
@@ -64,27 +84,16 @@ const ShoppingScreen = ({ navigation, route }) => {
   const activeSort = SORT_OPTIONS[sortIdx % SORT_OPTIONS.length];
 
   const filtered = useMemo(() => {
-    const base = products.filter((p) => {
-      const matchCat = category === 'Todo' || p.category === category;
-      const searchLower = search.toLowerCase();
-      const matchSearch = !search || (
-        (p.name || '').toLowerCase().includes(searchLower) ||
-        (p.brand && p.brand.toLowerCase().includes(searchLower)) ||
-        (p.description && p.description.toLowerCase().includes(searchLower))
-      );
-      return matchCat && matchSearch;
-    });
-    const list = [...applyFilters(base, filters)];
-    if (activeSort.id === 'price_asc') {
-      list.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
-    } else if (activeSort.id === 'price_desc') {
-      list.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
-    } else if (activeSort.id === 'rating') {
-      list.sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0));
-    } else {
-      list.sort((a, b) => Number(b.sold || 0) - Number(a.sold || 0));
-    }
-    return list;
+    const effectiveSort =
+      filters.sort && filters.sort !== DEFAULT_FILTERS.sort ? filters.sort : activeSort.id;
+    return filterAndRankCatalog(products, {
+      query: search,
+      category,
+      priceRange: filters.priceRange,
+      onlyDeals: filters.onlyDeals,
+      freeShipping: filters.freeShipping,
+      sort: effectiveSort,
+    }).items;
   }, [products, category, search, filters, activeSort.id]);
 
   const handleSearch = (text) => {
@@ -95,6 +104,13 @@ const ShoppingScreen = ({ navigation, route }) => {
   };
 
   const bottomPad = insets.bottom + 120;
+
+  const goDetail = useCallback(
+    (p) => {
+      if (p?.id) navigation.navigate('Detail', { id: p.id });
+    },
+    [navigation]
+  );
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
@@ -144,6 +160,10 @@ const ShoppingScreen = ({ navigation, route }) => {
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={styles.columnWrap}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -185,12 +205,13 @@ const ShoppingScreen = ({ navigation, route }) => {
             </View>
           )
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <View style={styles.gridItem}>
             <ProductCard
               product={item}
               edgeToEdge={true}
-              onPress={() => navigation.navigate('Detail', { id: item.id })}
+              isRightColumn={index % 2 === 1}
+              onSelect={goDetail}
             />
           </View>
         )}

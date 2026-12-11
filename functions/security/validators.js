@@ -3,6 +3,8 @@
  * estricta de archivos (MIME + extensión + tamaño + magic bytes) en el servidor.
  */
 
+const rustCore = require('../rust/rustCore');
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]{1,120}$/;
@@ -291,6 +293,9 @@ function validateUploadBuffer({
 
 function sanitizePostgrestSearch(raw, maxLen = 80) {
   const clean = sanitizeInput(String(raw || ''), maxLen);
+  if (rustCore.isRustWasmLoaded()) {
+    return rustCore.sanitizePostgrestRust(clean, maxLen);
+  }
   return clean.replace(/[,()*%\\]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 

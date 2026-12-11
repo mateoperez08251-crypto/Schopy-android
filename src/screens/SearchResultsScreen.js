@@ -10,36 +10,19 @@ import { useStore } from '../store/useStore';
 import { spacing, radius } from '../theme/spacing';
 import ProductCard from '../components/ProductCard';
 import { SkeletonProductGrid } from '../components/Skeleton';
-import { applyFilters, DEFAULT_FILTERS } from '../components/FilterModal';
+import { filterAndRankCatalog, PRICE_RANGES } from '../domain/catalog';
 import { useDebounce } from '../hooks/useDebounce';
-const Haptics = { impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {}, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} };
+const Haptics = { impactAsync: () => { }, selectionAsync: () => { }, notificationAsync: () => { }, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} };
 
 // ── SORT OPTIONS ─────────────────────────────────────────────────
 const SORT_OPTIONS = [
-  { id: 'relevance',   label: 'Más relevantes',  icon: 'star-outline' },
-  { id: 'best_seller', label: 'Más vendidos',     icon: 'trending-up-outline' },
-  { id: 'worst_seller',label: 'Menos vendidos',   icon: 'trending-down-outline' },
-  { id: 'price_asc',   label: 'Menor precio',     icon: 'arrow-up-outline' },
-  { id: 'price_desc',  label: 'Mayor precio',     icon: 'arrow-down-outline' },
-  { id: 'discount',    label: 'Mayor descuento',  icon: 'pricetag-outline' },
-  { id: 'newest',      label: 'Más nuevos',       icon: 'time-outline' },
-];
-
-// ── PRICE RANGES ─────────────────────────────────────────────────
-const PRICE_RANGES = [
-  { id: 'any',       label: 'Cualquier precio', min: 0,    max: Infinity },
-  { id: 'under500',  label: 'Hasta RD$ 500',   min: 0,    max: 500 },
-  { id: '500_1500',  label: 'RD$ 500–1,500',   min: 500,  max: 1500 },
-  { id: '1500_5000', label: 'RD$ 1,500–5,000', min: 1500, max: 5000 },
-  { id: 'over5000',  label: 'RD$ 5,000+',      min: 5000, max: Infinity },
-];
-
-// ── RATING FILTERS ────────────────────────────────────────────────
-const RATING_OPTIONS = [
-  { id: 'any', label: 'Todos' },
-  { id: '4.5', label: '4.5+ ⭐' },
-  { id: '4.0', label: '4.0+ ⭐' },
-  { id: '3.5', label: '3.5+ ⭐' },
+  { id: 'relevance', label: 'Más relevantes', icon: 'star-outline' },
+  { id: 'best_seller', label: 'Más vendidos', icon: 'trending-up-outline' },
+  { id: 'worst_seller', label: 'Menos vendidos', icon: 'trending-down-outline' },
+  { id: 'price_asc', label: 'Menor precio', icon: 'arrow-up-outline' },
+  { id: 'price_desc', label: 'Mayor precio', icon: 'arrow-down-outline' },
+  { id: 'discount', label: 'Mayor descuento', icon: 'pricetag-outline' },
+  { id: 'newest', label: 'Más nuevos', icon: 'time-outline' },
 ];
 
 // ── CATEGORIES (derived from products) ───────────────────────────
@@ -48,19 +31,13 @@ function getCategories(products) {
   return ['Todas', ...cats];
 }
 
-// ── APPLY CUSTOM SORT ────────────────────────────────────────────
-function applySort(list, sortId) {
-  const arr = [...list];
-  switch (sortId) {
-    case 'best_seller':  return arr.sort((a, b) => (b.sold || 0) - (a.sold || 0));
-    case 'worst_seller': return arr.sort((a, b) => (a.sold || 0) - (b.sold || 0));
-    case 'price_asc':    return arr.sort((a, b) => a.price - b.price);
-    case 'price_desc':   return arr.sort((a, b) => b.price - a.price);
-    case 'discount':     return arr.sort((a, b) => (b.discount || 0) - (a.discount || 0));
-    case 'newest':       return arr.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    default:             return arr;
-  }
-}
+// ── RATING FILTERS ────────────────────────────────────────────────
+const RATING_OPTIONS = [
+  { id: 'any', label: 'Todos' },
+  { id: '4.5', label: '4.5+ ⭐' },
+  { id: '4.0', label: '4.0+ ⭐' },
+  { id: '3.5', label: '3.5+ ⭐' },
+];
 
 // ════════════════════════════════════════════════════════════════
 // BOTTOM SHEET — generic reusable
@@ -119,35 +96,49 @@ const BottomSheet = ({ visible, onClose, title, children }) => {
 // MAIN SCREEN
 // ════════════════════════════════════════════════════════════════
 const SearchResultsScreen = ({ navigation, route }) => {
-  const initialQuery    = route?.params?.search    || '';
-  const initialCategory = route?.params?.category  || 'Todas';
-  const initialMaxPrice = route?.params?.maxPrice  ?? null;
-  const initialMinPrice = route?.params?.minPrice  ?? null;
+  const initialQuery = route?.params?.search || '';
+  const initialCategory = route?.params?.category || 'Todas';
+  const initialMaxPrice = route?.params?.maxPrice ?? null;
+  const initialMinPrice = route?.params?.minPrice ?? null;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState(initialQuery);
   const [loading, setLoading] = useState(true);
 
   // Filters
-  const [sortId, setSortId]       = useState('relevance');
+  const [sortId, setSortId] = useState('relevance');
   const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [priceRange, setPriceRange] = useState('any');
   const [aiMaxPrice] = useState(initialMaxPrice);
   const [aiMinPrice] = useState(initialMinPrice);
-  const [minRating, setMinRating]   = useState('any');
-  const [onlyDeals, setOnlyDeals]   = useState(false);
+  const [minRating, setMinRating] = useState('any');
+  const [onlyDeals, setOnlyDeals] = useState(false);
 
   // Sheet visibility
-  const [sheetSort, setSheetSort]         = useState(false);
-  const [sheetCat, setSheetCat]           = useState(false);
-  const [sheetPrice, setSheetPrice]       = useState(false);
-  const [sheetRating, setSheetRating]     = useState(false);
+  const [sheetSort, setSheetSort] = useState(false);
+  const [sheetCat, setSheetCat] = useState(false);
+  const [sheetPrice, setSheetPrice] = useState(false);
+  const [sheetRating, setSheetRating] = useState(false);
 
   const products = useStore(s => s.products);
   const productsLoaded = useStore(s => s.productsLoaded);
+  const searchCatalogRemote = useStore(s => s.searchCatalogRemote);
   const trackSearch = useStore(s => s.trackSearch);
   const debouncedQuery = useDebounce(query, 300);
-  const categories = useMemo(() => getCategories(products), [products]);
+  const [remoteProducts, setRemoteProducts] = useState([]);
+
+  const mergedProducts = useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    for (const p of [...remoteProducts, ...products]) {
+      if (!p?.id || seen.has(String(p.id))) continue;
+      seen.add(String(p.id));
+      out.push(p);
+    }
+    return out;
+  }, [remoteProducts, products]);
+
+  const categories = useMemo(() => getCategories(mergedProducts), [mergedProducts]);
 
   useEffect(() => {
     if (productsLoaded || products.length > 0) {
@@ -158,55 +149,42 @@ const SearchResultsScreen = ({ navigation, route }) => {
     return () => clearTimeout(t);
   }, [productsLoaded, products.length]);
 
-  // Re-search when query changes
   useEffect(() => {
-    if (debouncedQuery.length > 2) trackSearch(debouncedQuery);
-  }, [debouncedQuery, trackSearch]);
-
-  // ── Filtered results ────────────────────────────────────────
-  const { exact, similar } = useMemo(() => {
-    const q = debouncedQuery.toLowerCase().trim();
-    const range = PRICE_RANGES.find(r => r.id === priceRange);
-    const minR = minRating === 'any' ? 0 : parseFloat(minRating);
-
-    const passesCommon = (p) => {
-      const passCat = activeCategory === 'Todas' || p.category === activeCategory;
-      const passRangeFilter = !range || range.id === 'any' || (p.price >= range.min && p.price <= range.max);
-      const passAiMax = aiMaxPrice === null || p.price <= aiMaxPrice;
-      const passAiMin = aiMinPrice === null || p.price >= aiMinPrice;
-      const passPrice = passRangeFilter && passAiMax && passAiMin;
-      const passRating = (p.rating ?? 0) >= minR || minR === 0;
-      const passDeals = !onlyDeals || (p.discount > 0);
-      return passCat && passPrice && passRating && passDeals;
-    };
-
-    if (!q) {
-      const all = applySort(products.filter(passesCommon), sortId);
-      return { exact: all, similar: [] };
+    const trimmed = debouncedQuery.trim();
+    if (trimmed.length > 2) trackSearch(trimmed);
+    if (typeof searchCatalogRemote !== 'function') return undefined;
+    if (trimmed.length < 2 && activeCategory === 'Todas' && !onlyDeals) {
+      return undefined;
     }
-
-    const exactList   = [];
-    const similarList = [];
-
-    for (const p of products) {
-      if (!passesCommon(p)) continue;
-      const name   = (p.name || '').toLowerCase();
-      const brand  = (p.brand || '').toLowerCase();
-      const desc   = (p.description || '').toLowerCase();
-      const cat    = (p.category || '').toLowerCase();
-
-      if (name.includes(q) || brand.includes(q)) {
-        exactList.push(p);
-      } else if (desc.includes(q) || cat.includes(q)) {
-        similarList.push(p);
+    let cancelled = false;
+    searchCatalogRemote({
+      query: trimmed,
+      category: activeCategory === 'Todas' ? 'Todo' : activeCategory,
+      onlyDeals,
+      limit: 48,
+    }).then((res) => {
+      if (!cancelled && Array.isArray(res?.items)) {
+        setRemoteProducts(res.items);
       }
-    }
-
-    return {
-      exact:   applySort(exactList, sortId),
-      similar: applySort(similarList, sortId),
+    }).catch(() => { });
+    return () => {
+      cancelled = true;
     };
-  }, [products, debouncedQuery, sortId, activeCategory, priceRange, minRating, onlyDeals, aiMaxPrice, aiMinPrice]);
+  }, [debouncedQuery, activeCategory, onlyDeals, searchCatalogRemote, trackSearch]);
+
+  // ── Filtered results (catalogCore unificado) ────────────────
+  const { exact, similar } = useMemo(() => {
+    return filterAndRankCatalog(mergedProducts, {
+      query: debouncedQuery,
+      category: activeCategory === 'Todas' ? 'Todo' : activeCategory,
+      priceRange,
+      minPrice: aiMinPrice,
+      maxPrice: aiMaxPrice,
+      minRating: minRating === 'any' ? 0 : parseFloat(minRating),
+      onlyDeals,
+      sort: sortId,
+    });
+  }, [mergedProducts, debouncedQuery, sortId, activeCategory, priceRange, minRating, onlyDeals, aiMaxPrice, aiMinPrice]);
 
   const goDetail = useCallback((item) => {
     Haptics.selectionAsync();
@@ -240,17 +218,17 @@ const SearchResultsScreen = ({ navigation, route }) => {
   };
 
   // ── Chip labels ──────────────────────────────────────────────
-  const sortLabel    = SORT_OPTIONS.find(o => o.id === sortId)?.label || 'Ordenar';
-  const catLabel     = activeCategory === 'Todas' ? 'Categoría' : activeCategory;
-  const priceLabel   = PRICE_RANGES.find(r => r.id === priceRange)?.label || 'Precio';
-  const ratingLabel  = minRating === 'any' ? 'Calificación' : `${minRating}+ ⭐`;
+  const sortLabel = SORT_OPTIONS.find(o => o.id === sortId)?.label || 'Ordenar';
+  const catLabel = activeCategory === 'Todas' ? 'Categoría' : activeCategory;
+  const priceLabel = PRICE_RANGES.find(r => r.id === priceRange)?.label || 'Precio';
+  const ratingLabel = minRating === 'any' ? 'Calificación' : `${minRating}+ ⭐`;
 
   const isChipActive = (key) => {
-    if (key === 'sort')   return sortId !== 'relevance';
-    if (key === 'cat')    return activeCategory !== 'Todas';
-    if (key === 'price')  return priceRange !== 'any';
+    if (key === 'sort') return sortId !== 'relevance';
+    if (key === 'cat') return activeCategory !== 'Todas';
+    if (key === 'price') return priceRange !== 'any';
     if (key === 'rating') return minRating !== 'any';
-    if (key === 'deals')  return onlyDeals;
+    if (key === 'deals') return onlyDeals;
     return false;
   };
 

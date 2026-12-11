@@ -20,26 +20,13 @@ import InvoiceModal from '../components/InvoiceModal';
 import ReceiptModal from '../components/ReceiptModal';
 import ConfirmModal from '../components/ConfirmModal';
 import RefundDecisionModal from '../components/RefundDecisionModal';
+import { projectOrderLifecycle } from '../domain/orderLifecycle';
 
 const fmtRD = (value) =>
   `RD$ ${Number(value || 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-
-const resolveStepIndex = (status = '') => {
-  const s = String(status).toLowerCase();
-  if (s === 'delivered' || s === 'entregado' || s === 'completed' || s === 'completado') {
-    return 3;
-  }
-  if (s === 'shipping' || s === 'shipped' || s === 'en_camino' || s === 'en camino') {
-    return 2;
-  }
-  if (s === 'processing' || s === 'procesando' || s === 'packed') {
-    return 1;
-  }
-  return 0;
-};
 
 const TIMELINE_STEPS = [
   {
@@ -51,7 +38,7 @@ const TIMELINE_STEPS = [
     sub: 'Listo para recolección en RD',
   },
   {
-    title: 'En tránsito con Caribe Express',
+    title: 'En tránsito con empresa asignada',
     sub: 'En ruta hacia tu provincia',
   },
   {
@@ -108,12 +95,12 @@ const OrderDetailScreen = ({ route, navigation }) => {
   const [refundModalVisible, setRefundModalVisible] = useState(false);
 
   const items = useMemo(() => (Array.isArray(order.items) ? order.items : []), [order.items]);
-  const shortId = String(order.id || 'SCH-0000').slice(0, 8).toUpperCase();
-  const guideCode =
-    order.trackingCode || `CE-809-${String(order.id || '000000').slice(0, 6).toUpperCase()}`;
-  const carrierName = order.carrier || 'Caribe Express';
-  const activeStep = resolveStepIndex(order.status);
-  const isCancelled = ['cancelled', 'cancelado'].includes(String(order.status || '').toLowerCase());
+  const projection = useMemo(() => projectOrderLifecycle(order), [order]);
+  const shortId = projection.shortId;
+  const guideCode = projection.trackingDisplay;
+  const carrierName = projection.carrierName;
+  const activeStep = projection.stepIndex ?? 0;
+  const isCancelled = projection.isCancelled || projection.isRefunded;
 
   const subtotal = useMemo(() => {
     if (order.subtotal != null) return Number(order.subtotal) || 0;
@@ -255,10 +242,18 @@ const OrderDetailScreen = ({ route, navigation }) => {
             <View style={styles.etaBox}>
               <Ionicons name="time-outline" size={16} color={colors.success} />
               <Text style={styles.etaText}>
-                {order.etaText || 'Entrega estimada en 24–48 horas (RD)'}
+                {projection.etaLabel}
               </Text>
             </View>
           )}
+          {projection.postSaleBadge ? (
+            <View style={[styles.etaBox, { backgroundColor: colors.primarySoft }]}>
+              <Ionicons name="information-circle-outline" size={16} color={colors.primaryDark} />
+              <Text style={[styles.etaText, { color: colors.primaryDark }]}>
+                {projection.postSaleBadge}
+              </Text>
+            </View>
+          ) : null}
 
           <View style={styles.timelineWrap}>
             {TIMELINE_STEPS.map((step, index) => {
@@ -314,8 +309,8 @@ const OrderDetailScreen = ({ route, navigation }) => {
                 const qty = it.quantity || 1;
                 const lineTotal = (Number(it.price) || 0) * qty;
                 const meta = [
-                  it.size ? `Talla: ${it.size}` : null,
-                  it.color ? `Color: ${it.color}` : null,
+                  it.color || null,
+                  it.size || null,
                   `Cant: ${qty}`,
                 ]
                   .filter(Boolean)
@@ -359,13 +354,15 @@ const OrderDetailScreen = ({ route, navigation }) => {
                           <Text style={styles.miniSoftBtnText}>Ver</Text>
                         </TouchableOpacity>
                       ) : null}
-                      <TouchableOpacity
-                        style={styles.miniOutlineBtn}
-                        onPress={() => setRefundModalVisible(true)}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={styles.miniOutlineBtnText}>Cancelar</Text>
-                      </TouchableOpacity>
+                      {projection.canReturn ? (
+                        <TouchableOpacity
+                          style={styles.miniOutlineBtn}
+                          onPress={() => navigation.navigate('ReturnRequestScreen', { order })}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={styles.miniOutlineBtnText}>Devolver</Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                   </View>
                 );
@@ -398,11 +395,16 @@ const OrderDetailScreen = ({ route, navigation }) => {
               </Text>
             </View>
 
+            {taxes > 0 && (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryKey}>ITBIS</Text>
+                <Text style={styles.summaryVal}>{fmtRD(taxes)}</Text>
+              </View>
+            )}
+
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryKey}>ITBIS</Text>
-              <Text style={styles.summaryVal}>
-                {taxes > 0 ? fmtRD(taxes) : 'Incluido'}
-              </Text>
+              <Text style={styles.summaryKey}>Estado de pago</Text>
+              <Text style={styles.summaryVal}>{projection.paymentLabel}</Text>
             </View>
 
             <View style={styles.summaryRow}>
@@ -416,18 +418,20 @@ const OrderDetailScreen = ({ route, navigation }) => {
           <View style={styles.totalDivider} />
 
           <View style={styles.totalRow}>
-            <Text style={styles.totalKey}>Total pagado</Text>
+            <Text style={styles.totalKey}>{projection.totalLabel}</Text>
             <Text style={styles.totalAmount}>{fmtRD(totalVal)}</Text>
           </View>
 
           <View style={styles.actionPillsGrid}>
-            <TouchableOpacity
-              style={styles.actionPillOutline}
-              onPress={handleCancelPress}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.actionPillOutlineText}>Cancelar pedido</Text>
-            </TouchableOpacity>
+            {projection.canCancel && (
+              <TouchableOpacity
+                style={styles.actionPillOutline}
+                onPress={handleCancelPress}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.actionPillOutlineText}>Cancelar pedido</Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={styles.actionPillSoft}
@@ -438,13 +442,15 @@ const OrderDetailScreen = ({ route, navigation }) => {
               <Text style={styles.actionPillSoftText}>Ver factura</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.actionPillOutline}
-              onPress={() => setRefundModalVisible(true)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.actionPillOutlineText}>Devolver</Text>
-            </TouchableOpacity>
+            {projection.canReturn && (
+              <TouchableOpacity
+                style={styles.actionPillOutline}
+                onPress={() => navigation.navigate('ReturnRequestScreen', { order })}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.actionPillOutlineText}>Devolver</Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={styles.actionPillOutline}
@@ -478,13 +484,13 @@ const OrderDetailScreen = ({ route, navigation }) => {
           <View style={styles.bulletRow}>
             <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
             <Text style={styles.bulletText}>
-              Devoluciones locales en República Dominicana dentro de 15 días.
+              {`Devoluciones locales en República Dominicana dentro de ${projection.returnWindowDays} días.`}
             </Text>
           </View>
           <View style={styles.bulletRow}>
             <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
             <Text style={styles.bulletText}>
-              Seguimiento verificado con couriers locales (Caribe Express / Vimenpaq).
+              Seguimiento verificado con empresas de envío registradas asignadas automáticamente.
             </Text>
           </View>
         </View>

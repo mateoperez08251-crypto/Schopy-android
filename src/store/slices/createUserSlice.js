@@ -5,24 +5,18 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
-  onSnapshot,
-  query,
   setDoc,
   writeBatch,
-  orderBy,
-  limit,
   serverTimestamp,
 } from 'firebase/firestore';
 import { canTrackPersonalization } from '../../utils/consentManager';
+import { cloneDefaultProfile } from '../../domain/sessionCoordinatorCore';
 
 export const createUserSlice = (set, get) => ({
   address: null, // Dirección por defecto seleccionada
-  addresses: [], // Lista de direcciones real
-  addressesUnsub: null,
-  profileUnsub: null,
+  addresses: [], // Lista de direcciones real (hidratada por sessionCoordinator)
   appNotifications: [],
   hasUnreadNotifications: false,
-  notificationsUnsub: null,
   activeOrder: null,
   recentlyViewed: [],
   recentlyViewedAt: {},
@@ -31,103 +25,7 @@ export const createUserSlice = (set, get) => ({
   searchHistory: [],
   userInterests: {},
   userPoints: 0,
-  userProfile: {
-    sizes: {
-      shoes: { system: 'US', value: '10' },
-      shirts: { system: 'INTL', value: 'M' },
-      pants: { system: 'US (Waist)', value: '32' },
-      rings: { system: 'US', value: '9' },
-    },
-    preferences: {
-      categories: [],
-    },
-  },
-
-  // Perfil de Usuario en Firestore (Sincronización)
-  subscribeProfile: () => {
-    const { user, profileUnsub } = get();
-    if (!user || profileUnsub) return;
-
-    const docRef = doc(db, 'users', user.uid);
-    const unsub = onSnapshot(docRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        set((s) => ({
-          userProfile: {
-            ...s.userProfile,
-            ...data.profile,
-          },
-          userPoints: data.points || 0,
-        }));
-      } else {
-        get().updateUserProfile({});
-      }
-    });
-
-    set({ profileUnsub: unsub });
-  },
-
-  unsubscribeProfile: () => {
-    const { profileUnsub } = get();
-    if (profileUnsub) profileUnsub();
-    set({ profileUnsub: null });
-  },
-
-  // CRUD Direcciones en Firestore
-  subscribeAddresses: () => {
-    const { user, addressesUnsub } = get();
-    if (!user || addressesUnsub) return;
-
-    const q = query(collection(db, 'users', user.uid, 'addresses'));
-    const unsub = onSnapshot(q, (snap) => {
-      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      set({ addresses: items });
-
-      if (!get().address && items.length > 0) {
-        set({ address: items[0] });
-      }
-    });
-
-    set({ addressesUnsub: unsub });
-  },
-
-  unsubscribeAddresses: () => {
-    const { addressesUnsub } = get();
-    if (addressesUnsub) addressesUnsub();
-    set({ addressesUnsub: null, addresses: [] });
-  },
-
-  subscribeNotifications: () => {
-    const { user, notificationsUnsub } = get();
-    if (!user || notificationsUnsub) return;
-
-    const q = query(
-      collection(db, 'users', user.uid, 'notifications'),
-      orderBy('createdAt', 'desc'),
-      limit(40)
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        const hasUnread = items.some((n) => !n.read);
-        set({ appNotifications: items, hasUnreadNotifications: hasUnread });
-      },
-      () => { }
-    );
-
-    set({ notificationsUnsub: unsub });
-  },
-
-  unsubscribeNotifications: () => {
-    const { notificationsUnsub } = get();
-    if (notificationsUnsub) notificationsUnsub();
-    set({
-      notificationsUnsub: null,
-      appNotifications: [],
-      hasUnreadNotifications: false,
-    });
-  },
+  userProfile: cloneDefaultProfile(),
 
   markNotificationsAsRead: async () => {
     const { user, appNotifications, hasUnreadNotifications } = get();
@@ -269,10 +167,18 @@ export const createUserSlice = (set, get) => ({
 
   pushRecentlyViewed: (id) => {
     if (!canTrackPersonalization(get())) return;
-    if (typeof get().trackView === 'function') {
-      get().trackView(id);
-    }
     set((s) => {
+      const product = s.products?.find((p) => p.id === id);
+      const interests = product ? { ...s.userInterests } : s.userInterests;
+      if (product) {
+        if (product.category) {
+          interests[product.category] = (interests[product.category] || 0) + 3;
+        }
+        if (product.brand) {
+          interests[product.brand] = (interests[product.brand] || 0) + 1.5;
+        }
+      }
+
       const nextIds = [id, ...s.recentlyViewed.filter((x) => x !== id)].slice(0, 12);
       const prevAt = s.recentlyViewedAt || {};
       const nextAt = {};
@@ -284,6 +190,7 @@ export const createUserSlice = (set, get) => ({
         }
       });
       return {
+        userInterests: interests,
         recentlyViewed: nextIds,
         recentlyViewedAt: nextAt,
       };

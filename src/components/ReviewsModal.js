@@ -2,10 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Dimensions, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { auth } from '../config/firebaseConfig';
 import { useStore } from '../store/useStore';
-import { submitProductReviewApi } from '../middleware/apiMiddleware';
-import { sanitize } from '../middleware/security';
+import { summarizeReviews, sortReviewsByRating } from '../domain/reviews';
+import { getAppReviewsService } from '../adapters/firebaseReviewsAdapter';
 import { useTheme } from '../theme/ThemeProvider';
 
 const { height } = Dimensions.get('window');
@@ -26,24 +25,15 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
   const [newComment, setNewComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Distribución 100% real calculada a partir de las reseñas cargadas (cero distribución falsa)
-  const distribution = useMemo(() => {
-    const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-    (reviews || []).forEach((r) => {
-      const s = Math.round(Number(r?.rating || 0));
-      if (counts[s] != null) counts[s] += 1;
-    });
-    const total = (reviews || []).length;
-    return [5, 4, 3, 2, 1].map((stars) => ({
-      stars,
-      percent: total > 0 ? Math.round((counts[stars] / total) * 100) : 0,
-    }));
-  }, [reviews]);
+  // Distribución 100% real calculada desde reviewsCore (cero lógica duplicada)
+  const summary = useMemo(() => summarizeReviews(reviews || []), [reviews]);
+  const distribution = summary.distribution;
 
   // Sort reviews by rating (highest first)
-  const sortedReviews = useMemo(() => {
-    return [...reviews].sort((a, b) => b.rating - a.rating);
-  }, [reviews]);
+  const sortedReviews = useMemo(
+    () => sortReviewsByRating(summary.reviews),
+    [summary.reviews]
+  );
 
   const handleLike = (id) => {
     setLikesMap(prev => ({
@@ -65,23 +55,15 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
   const handleSubmitReview = async () => {
     if (newRating === 0 || !user?.uid || !product?.id || isSubmitting) return;
     setIsSubmitting(true);
-    const cleanComment = sanitize(newComment, 1000);
     try {
-      const fbUser = auth?.currentUser;
-      const idToken = fbUser ? await fbUser.getIdToken().catch(() => null) : null;
-      if (!idToken) {
-        alert('Vuelve a iniciar sesión para enviar tu reseña.');
-        return;
-      }
-
-      const res = await submitProductReviewApi(idToken, {
+      const res = await getAppReviewsService().submitReview({
         productId: product.id,
         vendorId: product.vendorId || null,
         rating: newRating,
-        comment: cleanComment,
+        comment: newComment,
       });
-      if (!res.ok) {
-        alert(res.error || 'No se pudo enviar la reseña. Inténtalo de nuevo.');
+      if (!res?.ok) {
+        alert(res?.error || 'No se pudo enviar la reseña. Inténtalo de nuevo.');
         return;
       }
 
@@ -89,7 +71,7 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
       setNewComment('');
       setSelectedTags([]);
       alert('¡Gracias por tu reseña!');
-    } catch (err) {
+    } catch {
       alert('Hubo un error al enviar la reseña.');
     } finally {
       setIsSubmitting(false);
@@ -105,7 +87,13 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent={true}
+      statusBarTranslucent={true}
+      onRequestClose={onClose}
+    >
       <View style={styles.overlay}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
         
@@ -213,7 +201,7 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
                   <View style={styles.userMeta}>
                     <Text style={styles.userName}>{r.userName || r.user || 'Usuario'}</Text>
                     <Text style={styles.reviewDate}>
-                      {r.createdAt ? r.createdAt.toDate().toLocaleDateString('es-DO') : (r.date || '')}
+                      {r.dateLabel || ''}
                     </Text>
                   </View>
                   <View style={styles.cardStars}>
@@ -302,14 +290,14 @@ const ReviewsModal = ({ visible, onClose, reviews, avgRating, totalCount, produc
 
 const getStyles = (colors, isDark) => StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15, 23, 42, 0.52)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.overlay },
   sheet: { backgroundColor: colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: height * 0.88 },
   handleContainer: { alignItems: 'center', paddingTop: 12, paddingBottom: 4 },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
   title: { fontSize: 18, fontWeight: '800', color: colors.text },
   subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  closeBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceDim, borderWidth: 1, borderColor: colors.borderLight, alignItems: 'center', justifyContent: 'center' },
+  closeBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceDim, borderWidth: 1, borderColor: colors.borderLight, alignItems: 'center', justifyContent: 'center' },
   scroll: { padding: 20, paddingTop: 14 },
   summaryBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderLight, padding: 18, borderRadius: 24, marginBottom: 18 },
   scoreCol: { alignItems: 'center', paddingRight: 18, borderRightWidth: 1, borderRightColor: colors.borderLight },

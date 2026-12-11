@@ -1,8 +1,8 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { initializeAuth, getReactNativePersistence, browserLocalPersistence } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
+import { initializeAuth, getReactNativePersistence, browserLocalPersistence, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { Platform } from 'react-native';
 import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
 import { ENV } from './env';
@@ -33,5 +33,26 @@ export const auth = initializeAuth(app, { persistence });
 
 export const db = getFirestore(app);
 export const storage = getStorage(app);
+
+let _emulatorsConnected = false;
+if (
+  !_emulatorsConnected &&
+  typeof __DEV__ !== 'undefined' &&
+  __DEV__ &&
+  ENV.USE_FIREBASE_EMULATORS
+) {
+  _emulatorsConnected = true;
+  const host =
+    Platform.OS === 'android' && ENV.EMULATOR_HOST === '127.0.0.1'
+      ? '10.0.2.2'
+      : ENV.EMULATOR_HOST;
+  try {
+    connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
+    connectFirestoreEmulator(db, host, 8080);
+    connectStorageEmulator(storage, host, 9199);
+  } catch {
+    // Idempotente ante Fast Refresh
+  }
+}
 
 export default app;

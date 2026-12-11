@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, useState, useEffect } from 'react';
+import React, { useRef, useCallback, useState, useEffect, useMemo } from 'react';
 import { View, TextInput, TouchableOpacity, StyleSheet, Text, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from "../theme/ThemeProvider";
@@ -6,6 +6,8 @@ import { radius, spacing } from '../theme/spacing';
 import { useStore } from '../store/useStore';
 
 const DEBOUNCE_MS = 300;
+const EMPTY_ARR = [];
+const EMPTY_OBJ = {};
 
 const SearchBar = React.memo(({
   value,
@@ -22,7 +24,7 @@ const SearchBar = React.memo(({
   onCameraPress,
 }) => {
   const { colors } = useTheme();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const timerRef = useRef(null);
   const [internalValue, setInternalValue] = useState(value || '');
 
@@ -39,9 +41,9 @@ const SearchBar = React.memo(({
   // ── SMART PLACEHOLDER LOGIC ──
   const [currentPlaceholder, setCurrentPlaceholder] = useState(placeholder);
   const slideAnim = useRef(new Animated.Value(dynamicPlaceholder ? 150 : 0)).current; // Start from right when animated
-  const products = useStore((s) => s.products || []);
-  const searchHistory = useStore((s) => s.searchHistory || []);
-  const userInterests = useStore((s) => s.userInterests || {});
+  const products = useStore((s) => (dynamicPlaceholder ? s.products || EMPTY_ARR : EMPTY_ARR));
+  const searchHistory = useStore((s) => (dynamicPlaceholder ? s.searchHistory || EMPTY_ARR : EMPTY_ARR));
+  const userInterests = useStore((s) => (dynamicPlaceholder ? s.userInterests || EMPTY_OBJ : EMPTY_OBJ));
 
   useEffect(() => {
     if (!dynamicPlaceholder || products.length === 0) {
@@ -138,6 +140,7 @@ const SearchBar = React.memo(({
           style={styles.cameraBtn}
           onPress={onCameraPress}
           activeOpacity={0.75}
+          delayPressIn={0}
           accessibilityRole="button"
           accessibilityLabel="Buscar por cámara"
         >
@@ -147,6 +150,7 @@ const SearchBar = React.memo(({
       <TouchableOpacity
         style={styles.input}
         activeOpacity={onPress ? 0.7 : 1}
+        delayPressIn={0}
         onPress={onPress}
       >
         {/* Animated Custom Placeholder */}
@@ -186,6 +190,7 @@ const SearchBar = React.memo(({
           style={[styles.filterBtn, hasFilters && styles.filterBtnActive]}
           onPress={onFilterPress}
           activeOpacity={0.7}
+          delayPressIn={0}
         >
           <Ionicons
             name="options-outline"

@@ -7,9 +7,9 @@
 
 import React, { useEffect, useCallback, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { auth } from '../config/firebaseConfig';
 import { useStore } from '../store/useStore';
-import { logSecurityEvent, SecurityEventType, isValidFirebaseUid } from './security';
+import { getAppSessionCoordinator } from '../adapters/firebaseSessionAdapter';
+import { logSecurityEvent, SecurityEventType } from './security';
 
 export const useAuthGuard = (navigation) => {
   const isLoggedIn = useStore((s) => s.isLoggedIn);
@@ -32,34 +32,13 @@ export const useAuthGuard = (navigation) => {
   );
 
   useEffect(() => {
-    if (!isLoggedIn || !storeUser) {
-      forceLogout('store_not_logged_in');
-      return;
-    }
-
-    const firebaseUser = auth.currentUser;
-    if (!firebaseUser) {
-      forceLogout('firebase_no_current_user');
-      return;
-    }
-
-    if (storeUser.uid !== firebaseUser.uid) {
-      forceLogout('uid_mismatch');
-      return;
-    }
-
-    if (!isValidFirebaseUid(storeUser.uid)) {
-      forceLogout('invalid_uid_format');
+    const verification = getAppSessionCoordinator().verifyActiveSession();
+    if (!verification.ok) {
+      forceLogout(verification.reason);
     }
   }, [isLoggedIn, storeUser, forceLogout]);
 
-  const firebaseUser = auth.currentUser;
-  const isVerified = !!(
-    isLoggedIn &&
-    storeUser?.uid &&
-    firebaseUser?.uid === storeUser.uid
-  );
-
+  const isVerified = getAppSessionCoordinator().verifyActiveSession().ok;
   return { isVerified };
 };
 
@@ -70,37 +49,24 @@ export const useAdminGuard = (navigation) => {
   useEffect(() => {
     let active = true;
     const verifyAdmin = async () => {
-      if (!isVerified || !auth.currentUser) {
+      if (!isVerified) {
         if (active) setAdminState({ checking: false, isAdmin: false });
         return;
       }
 
-      try {
-        const tokenResult = await auth.currentUser.getIdTokenResult(true);
-        const role = tokenResult?.claims?.role;
-        const allowed =
-          (role === 'admin' || role === 'superadmin' || tokenResult?.claims?.admin === true) &&
-          auth.currentUser.emailVerified === true;
+      const result = await getAppSessionCoordinator().verifyAdminAccess();
+      if (!active) return;
 
-        if (!allowed) {
-          logSecurityEvent(SecurityEventType.UNAUTHORIZED_ADMIN_ACCESS, {
-            uid: auth.currentUser.uid,
-            role: role || 'none',
-            emailVerified: auth.currentUser.emailVerified,
-          });
-          if (active) setAdminState({ checking: false, isAdmin: false });
-          navigation?.reset?.({
-            index: 0,
-            routes: [{ name: 'Tabs' }],
-          });
-          return;
-        }
-
-        if (active) setAdminState({ checking: false, isAdmin: true });
-      } catch {
-        if (active) setAdminState({ checking: false, isAdmin: false });
-        navigation?.goBack?.();
+      if (!result.isAdmin) {
+        setAdminState({ checking: false, isAdmin: false });
+        navigation?.reset?.({
+          index: 0,
+          routes: [{ name: 'Tabs' }],
+        });
+        return;
       }
+
+      setAdminState({ checking: false, isAdmin: true });
     };
 
     verifyAdmin();

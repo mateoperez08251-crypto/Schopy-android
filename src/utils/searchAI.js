@@ -1,14 +1,26 @@
 import { askClaude } from './claudeApi';
+import { DEFAULT_CATEGORIES } from '../domain/catalog';
 
-const CATEGORIES = ['Electrónica', 'Hogar', 'Moda', 'Belleza', 'Juguetes'];
+const FALLBACK_CATEGORIES = DEFAULT_CATEGORIES.filter((c) => c !== 'Todo');
 const _intentCache = new Map();
 const MAX_INTENT_CACHE = 30;
 
-const SYSTEM_PROMPT = `Eres un motor de búsqueda inteligente para Schopy, un e-commerce dominicano.
+function resolveCategoryList(categories) {
+  if (!Array.isArray(categories) || categories.length === 0) {
+    return FALLBACK_CATEGORIES;
+  }
+  const clean = categories
+    .map((c) => String(c || '').trim())
+    .filter((c) => c && c !== 'Todo' && c !== 'Todas');
+  return clean.length > 0 ? clean : FALLBACK_CATEGORIES;
+}
+
+function buildSystemPrompt(categoryList) {
+  return `Eres un motor de búsqueda inteligente para Schopy, un e-commerce dominicano.
 
 Tu tarea: analizar la consulta del usuario y extraer su intención de búsqueda.
 
-Categorías disponibles: ${CATEGORIES.join(', ')}
+Categorías disponibles: ${categoryList.join(', ')}
 
 Responde SOLO con JSON válido, sin texto adicional, sin markdown:
 {
@@ -18,15 +30,17 @@ Responde SOLO con JSON válido, sin texto adicional, sin markdown:
   "minPrice": número o null,
   "label": "descripción corta de lo que busca (máx 40 chars)"
 }`;
+}
 
 /**
  * Parsea una consulta en lenguaje natural → filtros estructurados.
  * Cachea últimas 30 consultas y deduplica peticiones concurrentes.
  */
-export async function parseSearchIntent(query, { signal = null } = {}) {
+export async function parseSearchIntent(query, { signal = null, categories = null } = {}) {
   if (!query || query.trim().length < 3) return null;
 
-  const normalized = query.trim().toLowerCase();
+  const categoryList = resolveCategoryList(categories);
+  const normalized = `${query.trim().toLowerCase()}|${categoryList.join(',')}`;
   if (_intentCache.has(normalized)) {
     return _intentCache.get(normalized);
   }
@@ -34,7 +48,7 @@ export async function parseSearchIntent(query, { signal = null } = {}) {
   try {
     const raw = await askClaude(
       [{ role: 'user', content: query.trim() }],
-      SYSTEM_PROMPT,
+      buildSystemPrompt(categoryList),
       { signal, dedupeKey: `ai_search:${normalized}` }
     );
 
@@ -47,7 +61,7 @@ export async function parseSearchIntent(query, { signal = null } = {}) {
 
     const result = {
       query: parsed.query || query,
-      category: CATEGORIES.includes(parsed.category) ? parsed.category : null,
+      category: categoryList.includes(parsed.category) ? parsed.category : null,
       maxPrice: typeof parsed.maxPrice === 'number' ? parsed.maxPrice : null,
       minPrice: typeof parsed.minPrice === 'number' ? parsed.minPrice : null,
       label: parsed.label,

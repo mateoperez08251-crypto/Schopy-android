@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from "../theme/ThemeProvider";
@@ -6,10 +6,11 @@ import { radius, spacing } from '../theme/spacing';
 import { useStore } from '../store/useStore';
 import { useToast } from './Toast';
 import QuickViewModal from './QuickViewModal';
-import { Shimmer } from './Skeleton';
+import VariantModal from './VariantModal';
 import OptimizedImage from './OptimizedImage';
+import { resolveQuickAdd } from '../domain/productVariants';
 
-const ProductCard = React.memo(({ product, onPress, onQuickAdd, edgeToEdge = true, isRightColumn = false }) => {
+const ProductCard = React.memo(({ product, onPress, onSelect, onQuickAdd, edgeToEdge = true, isRightColumn = false }) => {
   const {
     colors: colors
   } = useTheme();
@@ -29,11 +30,8 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd, edgeToEdge = tru
   const addToCart = useStore((s) => s.addToCart);
   const showToast = useToast();
   const [quickOpen, setQuickOpen] = useState(false);
-  const [imageLoading, setImageLoading] = useState(Boolean(imgUri));
-
-  useEffect(() => {
-    setImageLoading(Boolean(imgUri));
-  }, [imgUri]);
+  const [variantOpen, setVariantOpen] = useState(false);
+  const [variantInitial, setVariantInitial] = useState({ color: null, dimensions: {} });
 
   const priceNum = Number(product.price || 0);
   const origNum = Number(product.originalPrice || 0);
@@ -45,10 +43,37 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd, edgeToEdge = tru
   const isFeatured = !!product.isTopStore;
   const isBestSeller = (product.sold || 0) >= 20;
 
+  const handleCardPress = useCallback(() => {
+    if (onSelect) {
+      onSelect(product);
+    } else {
+      onPress?.();
+    }
+  }, [onSelect, onPress, product]);
+
   const handleAdd = useCallback(() => {
-    addToCart(product.id, 'L', 1);
-    showToast(`Añadido al carrito (x1)`, 'cart');
+    const quick = resolveQuickAdd(product);
+    if (quick.status === 'out_of_stock') {
+      showToast('Este artículo está agotado', 'info');
+      setQuickOpen(false);
+      return;
+    }
+    if (quick.status === 'needs_selection') {
+      setQuickOpen(false);
+      setVariantInitial(quick.autoSelection || { color: null, dimensions: {} });
+      setVariantOpen(true);
+      return;
+    }
+    const res = addToCart(quick.payload);
     setQuickOpen(false);
+    if (!res?.ok) {
+      showToast(`Ya tienes el máximo disponible (${res?.maxAllowed ?? 0}) en tu carrito`, 'info');
+      return;
+    }
+    showToast(
+      res.capped ? `Añadimos ${res.addedQty} (máximo disponible)` : 'Añadido al carrito (x1)',
+      'cart'
+    );
     onQuickAdd?.(product);
   }, [addToCart, product, showToast, onQuickAdd]);
 
@@ -57,24 +82,18 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd, edgeToEdge = tru
       <TouchableOpacity
         style={styles.card}
         activeOpacity={0.92}
-        onPress={onPress}
+        delayPressIn={0}
+        onPress={handleCardPress}
         onLongPress={() => setQuickOpen(true)}
         delayLongPress={350}
       >
         <View style={styles.imageWrap}>
-          {imageLoading && Boolean(imgUri) && (
-            <View style={StyleSheet.absoluteFill}>
-              <Shimmer style={{ flex: 1 }} tone="silver" />
-            </View>
-          )}
           {imgUri ? (
             <OptimizedImage
               uri={imgUri}
               alt={product.name || 'Producto en catálogo'}
               width={400}
-              style={[styles.image, imageLoading && { opacity: 0 }]}
-              onLoadEnd={() => setImageLoading(false)}
-              onError={() => setImageLoading(false)}
+              style={styles.image}
             />
           ) : (
             <View style={styles.imgFallback}>
@@ -88,6 +107,7 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd, edgeToEdge = tru
           )}
           <TouchableOpacity
             style={styles.heart}
+            delayPressIn={0}
             onPress={() => {
               const added = !isInWishlist;
               toggleWishlist(product.id);
@@ -133,13 +153,49 @@ const ProductCard = React.memo(({ product, onPress, onQuickAdd, edgeToEdge = tru
         </View>
       </TouchableOpacity>
 
-      <QuickViewModal
-        product={product}
-        visible={quickOpen}
-        onClose={() => setQuickOpen(false)}
-        onView={onPress}
-        onAdd={handleAdd}
-      />
+      {quickOpen ? (
+        <QuickViewModal
+          product={product}
+          visible={quickOpen}
+          onClose={() => setQuickOpen(false)}
+          onView={handleCardPress}
+          onAdd={handleAdd}
+        />
+      ) : null}
+
+      {variantOpen ? (
+        <VariantModal
+          visible={variantOpen}
+          onClose={() => setVariantOpen(false)}
+          product={product}
+          actionType="cart"
+          initialColor={variantInitial.color}
+          initialDimensions={variantInitial.dimensions}
+          onConfirm={({ color, dimensions, size, qty }) => {
+            const res = addToCart({
+              productId: product.id,
+              color,
+              dimensions,
+              size,
+              quantity: qty,
+            });
+            if (!res?.ok) {
+              showToast(
+                `Ya tienes el máximo disponible (${res?.maxAllowed ?? 0}) en tu carrito`,
+                'info'
+              );
+              return;
+            }
+            showToast(
+              res.capped
+                ? `Añadimos ${res.addedQty} (máximo disponible)`
+                : `Añadido al carrito (x${res.addedQty})`,
+              'cart'
+            );
+            onQuickAdd?.(product);
+          }}
+        />
+      ) : null}
     </>
   );
 });

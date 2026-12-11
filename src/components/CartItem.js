@@ -6,7 +6,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { useStore } from '../store/useStore';
 import OptimizedImage from './OptimizedImage';
 
-const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
+const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail, onLimitReached }) => {
   const { colors } = useTheme();
   const styles = useMemo(() => getStyles(colors), [colors]);
 
@@ -16,6 +16,43 @@ const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
 
   const hasStrike =
     item.originalPrice && Number(item.originalPrice) > Number(item.price || 0);
+  const lineKey = item.lineKey || item.cartKey;
+  const thumbUri = item.thumbUri || item.imageUrl || item.image;
+  const variantLabel = item.variantSummary || item.size || 'Estándar';
+  const canIncrement = item.canIncrement !== false;
+  const stockIssueLabel = item.isOutOfStock
+    ? 'Agotado'
+    : item.exceedsStock && typeof item.effectiveStock === 'number'
+    ? `Máx. ${item.effectiveStock} disp.`
+    : null;
+  const lowStockHint =
+    !stockIssueLabel &&
+    typeof item.effectiveStock === 'number' &&
+    item.effectiveStock > 0 &&
+    item.effectiveStock <= 10
+      ? `Quedan ${item.effectiveStock}`
+      : null;
+
+  const handleRemove = () => {
+    if (lineKey) {
+      removeFromCart(lineKey);
+    } else {
+      removeFromCart(item.id, item.size);
+    }
+  };
+
+  const handleDelta = (delta) => {
+    if (delta > 0 && !canIncrement) {
+      onLimitReached?.(item);
+      return;
+    }
+    const res = lineKey
+      ? updateCartQty(lineKey, delta)
+      : updateCartQty(item.id, item.size, delta);
+    if (res?.capped) {
+      onLimitReached?.(item);
+    }
+  };
 
   const renderRight = (progress) => {
     const scale = progress.interpolate({
@@ -28,7 +65,7 @@ const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
         style={styles.deleteBtn}
         onPress={() => {
           swipeRef.current?.close();
-          removeFromCart(item.id, item.size);
+          handleRemove();
         }}
         activeOpacity={0.85}
       >
@@ -64,19 +101,19 @@ const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
           disabled={!onOpenDetail}
           style={styles.thumbWrap}
         >
-          {item.imageUrl || item.image ? (
+          {thumbUri ? (
             <OptimizedImage
-              uri={item.imageUrl || item.image}
+              uri={thumbUri}
               alt={item.name || 'Producto en carrito'}
               width={240}
-              style={[styles.thumb, !item.isSelected && { opacity: 0.6 }]}
+              style={[styles.thumb, (!item.isSelected || item.isOutOfStock) && { opacity: 0.6 }]}
             />
           ) : (
             <View
               style={[
                 styles.thumb,
                 { backgroundColor: colors.surfaceDim },
-                !item.isSelected && { opacity: 0.6 },
+                (!item.isSelected || item.isOutOfStock) && { opacity: 0.6 },
               ]}
             />
           )}
@@ -92,7 +129,7 @@ const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
             </Text>
             <TouchableOpacity
               style={styles.trashBtn}
-              onPress={() => removeFromCart(item.id, item.size)}
+              onPress={handleRemove}
               hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel={`Eliminar ${item.name}`}
@@ -103,10 +140,17 @@ const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
 
           <View style={styles.variantPillRow}>
             <View style={styles.variantPill}>
-              <Text style={styles.variantPillText}>
-                {item.size ? `Talla ${item.size} (RD)` : 'Única (RD)'}
+              <Text style={styles.variantPillText} numberOfLines={1}>
+                {variantLabel}
               </Text>
             </View>
+            {stockIssueLabel ? (
+              <View style={styles.stockAlertPill}>
+                <Text style={styles.stockAlertText}>{stockIssueLabel}</Text>
+              </View>
+            ) : lowStockHint ? (
+              <Text style={styles.lowStockText}>{lowStockHint}</Text>
+            ) : null}
           </View>
 
           <View style={styles.bottomLine}>
@@ -128,7 +172,7 @@ const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
             <View style={styles.qtyRow}>
               <TouchableOpacity
                 style={styles.qtyBtn}
-                onPress={() => updateCartQty(item.id, item.size, -1)}
+                onPress={() => handleDelta(-1)}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel="Disminuir cantidad"
@@ -137,13 +181,19 @@ const CartItem = ({ item, onToggle, showDivider = false, onOpenDetail }) => {
               </TouchableOpacity>
               <Text style={styles.qty}>{item.quantity}</Text>
               <TouchableOpacity
-                style={styles.qtyBtn}
-                onPress={() => updateCartQty(item.id, item.size, 1)}
+                style={[styles.qtyBtn, !canIncrement && styles.qtyBtnDisabled]}
+                onPress={() => handleDelta(1)}
+                disabled={!canIncrement}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel="Aumentar cantidad"
+                accessibilityState={{ disabled: !canIncrement }}
               >
-                <Ionicons name="add" size={16} color={colors.text} />
+                <Ionicons
+                  name="add"
+                  size={16}
+                  color={canIncrement ? colors.text : colors.textMuted}
+                />
               </TouchableOpacity>
             </View>
           </View>
@@ -227,6 +277,8 @@ const getStyles = (colors) =>
     variantPillRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 6,
     },
     variantPill: {
       borderRadius: 50,
@@ -235,11 +287,28 @@ const getStyles = (colors) =>
       borderColor: colors.border,
       paddingHorizontal: 10,
       paddingVertical: 3,
+      maxWidth: '100%',
     },
     variantPillText: {
       color: colors.text,
       fontSize: 12,
       lineHeight: 16,
+    },
+    stockAlertPill: {
+      borderRadius: 50,
+      backgroundColor: colors.dangerSoft || '#FEE2E2',
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    stockAlertText: {
+      color: colors.dangerStrong || colors.danger,
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    lowStockText: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: '600',
     },
     bottomLine: {
       flexDirection: 'row',
@@ -286,6 +355,9 @@ const getStyles = (colors) =>
       backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    qtyBtnDisabled: {
+      opacity: 0.4,
     },
     qty: {
       color: colors.text,

@@ -8,6 +8,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStore } from '../store/useStore';
@@ -15,6 +16,7 @@ import { spacing, layout, radius } from '../theme/spacing';
 import OptimizedImage from '../components/OptimizedImage';
 import EmptyState from '../components/EmptyState';
 import { useToast } from '../components/Toast';
+import { filterAndRankCatalog } from '../domain/catalog';
 
 const FILTERS = [
   { id: 'all', label: 'Todas' },
@@ -22,43 +24,10 @@ const FILTERS = [
   { id: 'low', label: 'Últimas unidades' },
 ];
 
-const FlashSalesScreen = ({ navigation, route }) => {
-  const { colors } = useTheme();
-  const styles = useMemo(() => getStyles(colors), [colors]);
-  const insets = useSafeAreaInsets();
-  const products = useStore((state) => state.products || []);
-  const toggleWishlist = useStore((state) => state.toggleWishlist);
-  const showToast = useToast();
-  const [activeFilter, setActiveFilter] = useState('all');
+const formatTime = (num) => num.toString().padStart(2, '0');
 
-  // Solo mostrar ofertas con descuento real en el catálogo (cero porcentajes ficticios)
-  const discountedProducts = useMemo(
-    () =>
-      products
-        .filter((p) => p.originalPrice && Number(p.originalPrice) > Number(p.price))
-        .map((p) => {
-          const price = Number(p.price || 0);
-          const original = Number(p.originalPrice || 0);
-          return {
-            ...p,
-            discount: Math.round(100 - (price * 100) / original),
-            savings: Math.max(0, original - price),
-          };
-        }),
-    [products]
-  );
-
-  const visibleProducts = useMemo(() => {
-    if (activeFilter === 'hot') {
-      return discountedProducts.filter((p) => p.discount >= 25);
-    }
-    if (activeFilter === 'low') {
-      return discountedProducts.filter((p) => typeof p.stock === 'number' && p.stock > 0 && p.stock <= 10);
-    }
-    return discountedProducts;
-  }, [discountedProducts, activeFilter]);
-
-  const endsAtMs = route?.params?.endsAtMs || null;
+const FlashTimerBar = React.memo(({ endsAtMs, styles }) => {
+  const isFocused = useIsFocused();
   const computeLeft = useCallback(() => {
     let target = Number(endsAtMs);
     if (!endsAtMs || !Number.isFinite(target)) {
@@ -77,22 +46,76 @@ const FlashSalesScreen = ({ navigation, route }) => {
   const [timeLeft, setTimeLeft] = useState(computeLeft);
 
   useEffect(() => {
+    if (!isFocused) return undefined;
     setTimeLeft(computeLeft());
     const timer = setInterval(() => setTimeLeft(computeLeft()), 1000);
     return () => clearInterval(timer);
-  }, [computeLeft]);
+  }, [isFocused, computeLeft]);
 
-  const formatTime = (num) => num.toString().padStart(2, '0');
+  return (
+    <View style={styles.timerBar}>
+      <View style={styles.timerLeft}>
+        <Ionicons name="timer-outline" size={16} color="#FFFFFF" />
+        <Text style={styles.timerLabel}>Termina en</Text>
+      </View>
+      <View style={styles.timerBlocks}>
+        <View style={styles.timerBlock}>
+          <Text style={styles.timerText}>{`${formatTime(timeLeft.hours)}h`}</Text>
+        </View>
+        <Text style={styles.timerColon}>:</Text>
+        <View style={styles.timerBlock}>
+          <Text style={styles.timerText}>{`${formatTime(timeLeft.minutes)}m`}</Text>
+        </View>
+        <Text style={styles.timerColon}>:</Text>
+        <View style={styles.timerBlock}>
+          <Text style={styles.timerText}>{`${formatTime(timeLeft.seconds)}s`}</Text>
+        </View>
+      </View>
+    </View>
+  );
+});
+
+const FlashSalesScreen = ({ navigation, route }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => getStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
+  const products = useStore((state) => state.products || []);
+  const toggleWishlist = useStore((state) => state.toggleWishlist);
+  const showToast = useToast();
+  const [activeFilter, setActiveFilter] = useState('all');
+
+  // Solo mostrar ofertas con descuento real en el catálogo (cero porcentajes ficticios)
+  const discountedProducts = useMemo(
+    () =>
+      filterAndRankCatalog(products, {
+        onlyDeals: true,
+        sort: 'discount',
+      }).items,
+    [products]
+  );
+
+  const visibleProducts = useMemo(() => {
+    if (activeFilter === 'hot') {
+      return discountedProducts.filter((p) => p.discount >= 25);
+    }
+    if (activeFilter === 'low') {
+      return discountedProducts.filter((p) => typeof p.stock === 'number' && p.stock > 0 && p.stock <= 10);
+    }
+    return discountedProducts;
+  }, [discountedProducts, activeFilter]);
+
+  const endsAtMs = route?.params?.endsAtMs || null;
 
   const renderItem = ({ item }) => {
     const lowStock = typeof item.stock === 'number' && item.stock > 0 && item.stock <= 10;
-    const freeShip = Number(item.price || 0) >= 1500;
+    const freeShip = Boolean(item.freeShipping);
     const stockPct = lowStock ? Math.min(92, Math.max(35, Math.round(((12 - item.stock) / 12) * 100))) : 0;
 
     return (
       <TouchableOpacity
         style={styles.card}
         activeOpacity={0.9}
+        delayPressIn={0}
         onPress={() => navigation.navigate('Detail', { id: item.id })}
       >
         <View style={styles.imageContainer}>
@@ -107,6 +130,7 @@ const FlashSalesScreen = ({ navigation, route }) => {
           </View>
           <TouchableOpacity
             style={styles.heartBtn}
+            delayPressIn={0}
             onPress={() => {
               toggleWishlist?.(item.id);
               showToast(!item.inWishlist ? 'Guardado en favoritos' : 'Quitado de favoritos', !item.inWishlist ? 'heart' : 'info');
@@ -122,7 +146,7 @@ const FlashSalesScreen = ({ navigation, route }) => {
           </TouchableOpacity>
           <View style={[styles.shipBadge, !freeShip && styles.courierBadge]}>
             <Text style={[styles.shipBadgeText, !freeShip && styles.courierBadgeText]}>
-              {freeShip ? 'Envío gratis' : 'Caribe Express'}
+              {freeShip ? 'Envío gratis' : 'Envío automático'}
             </Text>
           </View>
         </View>
@@ -148,9 +172,15 @@ const FlashSalesScreen = ({ navigation, route }) => {
             <Text style={styles.savingsText}>{`Ahorras RD$ ${item.savings.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}</Text>
 
             <View style={styles.ratingRow}>
-              <Ionicons name="star" size={12} color={colors.warning} />
+              {item.rating != null && !isNaN(Number(item.rating)) && Number(item.rating) > 0 && (
+                <Ionicons name="star" size={12} color={colors.warning} />
+              )}
               <Text style={styles.ratingText}>
-                {item.rating != null && !isNaN(item.rating) ? Number(item.rating).toFixed(1) : '4.8'} · {item.sold || 0} vendidos
+                {item.rating != null && !isNaN(Number(item.rating)) && Number(item.rating) > 0
+                  ? `${Number(item.rating).toFixed(1)} · ${item.sold || 0} vendidos`
+                  : Number(item.sold || 0) > 0
+                    ? `${item.sold} vendidos`
+                    : 'Oferta verificada'}
               </Text>
             </View>
 
@@ -191,6 +221,7 @@ const FlashSalesScreen = ({ navigation, route }) => {
             </View>
             <TouchableOpacity
               style={styles.closeBtn}
+              delayPressIn={0}
               onPress={() => navigation.goBack()}
               accessibilityRole="button"
               accessibilityLabel="Cerrar ofertas relámpago"
@@ -199,25 +230,7 @@ const FlashSalesScreen = ({ navigation, route }) => {
             </TouchableOpacity>
           </View>
 
-          <View style={styles.timerBar}>
-            <View style={styles.timerLeft}>
-              <Ionicons name="timer-outline" size={16} color="#FFFFFF" />
-              <Text style={styles.timerLabel}>Termina en</Text>
-            </View>
-            <View style={styles.timerBlocks}>
-              <View style={styles.timerBlock}>
-                <Text style={styles.timerText}>{`${formatTime(timeLeft.hours)}h`}</Text>
-              </View>
-              <Text style={styles.timerColon}>:</Text>
-              <View style={styles.timerBlock}>
-                <Text style={styles.timerText}>{`${formatTime(timeLeft.minutes)}m`}</Text>
-              </View>
-              <Text style={styles.timerColon}>:</Text>
-              <View style={styles.timerBlock}>
-                <Text style={styles.timerText}>{`${formatTime(timeLeft.seconds)}s`}</Text>
-              </View>
-            </View>
-          </View>
+          <FlashTimerBar endsAtMs={endsAtMs} styles={styles} />
         </View>
       </SafeAreaView>
 
@@ -277,7 +290,7 @@ const FlashSalesScreen = ({ navigation, route }) => {
           <Ionicons name="car-outline" size={20} color={colors.primary} />
           <View style={{ flex: 1 }}>
             <Text style={styles.footerTitle} numberOfLines={1}>Envío gratis hoy en RD</Text>
-            <Text style={styles.footerSub} numberOfLines={1}>Caribe Express y Vimenpaq</Text>
+            <Text style={styles.footerSub} numberOfLines={1}>Asignación automática a empresa registrada</Text>
           </View>
         </View>
         <TouchableOpacity

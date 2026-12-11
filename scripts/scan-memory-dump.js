@@ -34,6 +34,7 @@ const IGNORE_DIRS = new Set([
   'Anthropic-Cybersecurity-Skills',
   'build',
   '.gradle',
+  'target',
 ]);
 
 const IGNORE_FILES = new Set([
@@ -45,7 +46,7 @@ const IGNORE_FILES = new Set([
 ]);
 
 const TEXT_EXTENSIONS = new Set([
-  '.js', '.jsx', '.ts', '.tsx', '.json', '.md', '.txt', '.log', '.env', '.sql', '.html', '.yml', '.yaml',
+  '.js', '.jsx', '.ts', '.tsx', '.rs', '.toml', '.json', '.md', '.txt', '.log', '.env', '.sql', '.html', '.yml', '.yaml',
 ]);
 
 function redactMatch(val) {

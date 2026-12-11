@@ -10,10 +10,12 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import OptimizedImage from '../components/OptimizedImage';
+import VariantModal from '../components/VariantModal';
 import { useStore } from '../store/useStore';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius } from '../theme/spacing';
 import { useToast } from '../components/Toast';
+import { resolveQuickAdd } from '../domain/productVariants';
 
 const fmtRD = (value) =>
   `RD$ ${Number(value || 0).toLocaleString('en-US', {
@@ -31,6 +33,7 @@ const WishlistScreen = ({ navigation }) => {
   const addToCart = useStore((s) => s.addToCart);
 
   const [activeCat, setActiveCat] = useState('Todos');
+  const [variantTarget, setVariantTarget] = useState(null);
 
   const wishlistProducts = useMemo(
     () => products.filter((p) => Boolean(p.inWishlist)),
@@ -58,19 +61,68 @@ const WishlistScreen = ({ navigation }) => {
 
   const handleAddAllToCart = useCallback(() => {
     if (filtered.length === 0) return;
+    let added = 0;
+    let needsSelection = 0;
+    let outOfStock = 0;
+    let cappedCount = 0;
+
     filtered.forEach((item) => {
-      addToCart(item.id, 'M', 1);
+      const quick = resolveQuickAdd(item);
+      if (quick.status === 'out_of_stock') {
+        outOfStock += 1;
+        return;
+      }
+      if (quick.status === 'needs_selection') {
+        needsSelection += 1;
+        return;
+      }
+      const res = addToCart(quick.payload);
+      if (res?.ok) {
+        added += 1;
+      } else {
+        cappedCount += 1;
+      }
     });
+
+    const parts = [];
+    if (added > 0) parts.push(`${added} ${added === 1 ? 'añadido' : 'añadidos'}`);
+    if (needsSelection > 0) {
+      parts.push(
+        `${needsSelection} ${needsSelection === 1 ? 'requiere elegir opciones' : 'requieren elegir opciones'}`
+      );
+    }
+    if (outOfStock > 0) parts.push(`${outOfStock} agotados`);
+    if (cappedCount > 0) parts.push(`${cappedCount} en límite de stock`);
     showToast(
-      `${filtered.length} ${filtered.length === 1 ? 'producto añadido' : 'productos añadidos'} al carrito`,
-      'cart'
+      parts.length > 0 ? parts.join(' · ') : 'Ningún producto pudo añadirse directamente',
+      added > 0 ? 'cart' : 'info'
     );
   }, [filtered, addToCart, showToast]);
 
   const handleAddSingle = useCallback(
     (item) => {
-      addToCart(item.id, 'M', 1);
-      showToast('Añadido al carrito', 'cart');
+      const quick = resolveQuickAdd(item);
+      if (quick.status === 'out_of_stock') {
+        showToast('Este artículo está agotado', 'info');
+        return;
+      }
+      if (quick.status === 'needs_selection') {
+        setVariantTarget({
+          product: item,
+          initialColor: quick.autoSelection?.color || null,
+          initialDimensions: quick.autoSelection?.dimensions || {},
+        });
+        return;
+      }
+      const res = addToCart(quick.payload);
+      if (!res?.ok) {
+        showToast(`Ya tienes el máximo disponible (${res?.maxAllowed ?? 0}) en tu carrito`, 'info');
+        return;
+      }
+      showToast(
+        res.capped ? `Añadimos ${res.addedQty} (máximo disponible)` : 'Añadido al carrito',
+        'cart'
+      );
     },
     [addToCart, showToast]
   );
@@ -93,6 +145,9 @@ const WishlistScreen = ({ navigation }) => {
       const hasLowStock = item.stock != null && item.stock > 0 && item.stock <= 5;
       const ratingNum = Number(item.rating || 0);
       const soldNum = Number(item.sold || 0);
+      const quickState = resolveQuickAdd(item);
+      const isOut = quickState.status === 'out_of_stock';
+      const needsChoice = quickState.status === 'needs_selection';
 
       return (
         <View style={styles.cell}>
@@ -175,12 +230,28 @@ const WishlistScreen = ({ navigation }) => {
               )}
 
               <TouchableOpacity
-                style={styles.addCartBtn}
+                style={[styles.addCartBtn, isOut && styles.addCartBtnDisabled]}
                 onPress={() => handleAddSingle(item)}
+                disabled={isOut}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isOut
+                    ? `${item.name}, agotado`
+                    : needsChoice
+                    ? `Elegir opciones de ${item.name}`
+                    : `Añadir ${item.name} al carrito`
+                }
+                accessibilityState={{ disabled: isOut }}
               >
-                <Ionicons name="cart-outline" size={15} color="#FFFFFF" />
-                <Text style={styles.addCartText}>Al carrito</Text>
+                <Ionicons
+                  name={isOut ? 'ban-outline' : needsChoice ? 'options-outline' : 'cart-outline'}
+                  size={15}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.addCartText}>
+                  {isOut ? 'Agotado' : needsChoice ? 'Elegir opciones' : 'Al carrito'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -275,6 +346,37 @@ const WishlistScreen = ({ navigation }) => {
           </View>
         }
       />
+
+      {variantTarget ? (
+        <VariantModal
+          visible={!!variantTarget}
+          onClose={() => setVariantTarget(null)}
+          product={variantTarget.product}
+          actionType="cart"
+          initialColor={variantTarget.initialColor}
+          initialDimensions={variantTarget.initialDimensions}
+          onConfirm={({ color, dimensions, size, qty }) => {
+            const res = addToCart({
+              productId: variantTarget.product.id,
+              color,
+              dimensions,
+              size,
+              quantity: qty,
+            });
+            if (!res?.ok) {
+              showToast(
+                `Ya tienes el máximo disponible (${res?.maxAllowed ?? 0}) en tu carrito`,
+                'info'
+              );
+              return;
+            }
+            showToast(
+              res.capped ? `Añadimos ${res.addedQty} (máximo disponible)` : 'Añadido al carrito',
+              'cart'
+            );
+          }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 };
@@ -502,6 +604,10 @@ const getStyles = (colors) =>
       borderRadius: radius.pill,
       minHeight: 34,
       marginTop: 2,
+    },
+    addCartBtnDisabled: {
+      backgroundColor: colors.borderStrong,
+      opacity: 0.75,
     },
     addCartText: {
       color: '#FFFFFF',

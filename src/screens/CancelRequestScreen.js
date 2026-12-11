@@ -1,32 +1,133 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  ActivityIndicator,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import ConfirmModal from '../components/ConfirmModal';
 import { sanitizeRouteId, sanitizeRouteText } from '../utils/safeLinking';
+import { useStore } from '../store/useStore';
+import { projectOrderLifecycle } from '../domain/orderLifecycle';
+import { getAppAfterSalesService } from '../adapters/firebaseAfterSalesAdapter';
+
+const CANCEL_REASONS = [
+  'Cambié de opinión',
+  'Error en dirección o variante',
+  'Pedido duplicado',
+  'Tiempo de entrega',
+];
 
 const CancelRequestScreen = ({ navigation, route }) => {
   const { colors } = useTheme();
   const styles = getStyles(colors);
   const insets = useSafeAreaInsets();
-  
-  const rawOrder = route.params?.order && typeof route.params.order === 'object' ? route.params.order : {};
-  const order = {
-    ...rawOrder,
-    id: sanitizeRouteId(rawOrder.id) || rawOrder.id,
-    title: sanitizeRouteText(rawOrder.title, 120),
-    store: sanitizeRouteText(rawOrder.store, 80),
-  };
-  const isShipping = order.status === 'shipping';
+  const orders = useStore((s) => s.orders || []);
+
+  const rawOrder =
+    route.params?.order && typeof route.params.order === 'object' ? route.params.order : {};
+  const liveOrder = useMemo(() => {
+    const targetId = sanitizeRouteId(rawOrder.id) || rawOrder.id;
+    const found = targetId
+      ? orders.find((o) => String(o.id) === String(targetId))
+      : null;
+    return found || rawOrder;
+  }, [orders, rawOrder]);
+
+  const order = useMemo(
+    () => ({
+      ...liveOrder,
+      id: sanitizeRouteId(liveOrder.id) || liveOrder.id,
+      title: sanitizeRouteText(liveOrder.title, 120),
+      store: sanitizeRouteText(liveOrder.store, 80),
+    }),
+    [liveOrder]
+  );
+
+  const projection = useMemo(() => projectOrderLifecycle(order), [order]);
+  const isInTransit = projection.isInTransit;
+  const canCancel = projection.canCancel;
+
+  const [selectedReason, setSelectedReason] = useState(CANCEL_REASONS[0]);
+  const [customReason, setCustomReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [modalConfig, setModalConfig] = useState(null);
 
-  const handleCancelRequest = () => {
-    setModalConfig({
-      title: 'Solicitud en proceso',
-      message: 'Estamos analizando su solicitud, le notificaremos más tarde.',
-      options: [{ text: 'Entendido', style: 'primary', onPress: () => { setModalConfig(null); navigation.goBack(); } }]
-    });
+  const handleCancelRequest = async () => {
+    if (submitting) return;
+    if (!canCancel) {
+      setModalConfig({
+        title: projection.hasOpenCancellation ? 'Solicitud ya registrada' : 'Pedido no elegible',
+        message: projection.hasOpenCancellation
+          ? 'Ya existe una solicitud de cancelación en revisión para este pedido.'
+          : 'Este pedido ya finalizó o fue cancelado anteriormente.',
+        options: [{ text: 'Entendido', style: 'primary', onPress: () => setModalConfig(null) }],
+      });
+      return;
+    }
+
+    const reasonText =
+      sanitizeRouteText(customReason, 300) || selectedReason || 'Solicitud del cliente';
+
+    setSubmitting(true);
+    try {
+      const result = await getAppAfterSalesService().submitCancellation({
+        order,
+        reason: reasonText,
+      });
+
+      if (!result?.ok) {
+        setModalConfig({
+          title: 'No se pudo procesar',
+          message:
+            result?.error || 'Ocurrió un inconveniente al registrar tu cancelación. Intenta de nuevo.',
+          options: [{ text: 'Cerrar', style: 'primary', onPress: () => setModalConfig(null) }],
+        });
+        return;
+      }
+
+      if (result.mode === 'automatic') {
+        setModalConfig({
+          title: 'Pedido cancelado',
+          message:
+            'Tu pedido fue cancelado automáticamente. Si aplica reembolso, será procesado conforme al método de pago utilizado.',
+          options: [
+            {
+              text: 'Volver a pedidos',
+              style: 'primary',
+              onPress: () => {
+                setModalConfig(null);
+                navigation.goBack();
+              },
+            },
+          ],
+        });
+      } else {
+        setModalConfig({
+          title: 'Solicitud en revisión',
+          message:
+            'Registramos tu solicitud de cancelación. Nuestro equipo coordinará con la empresa de envío e intentará detener la entrega.',
+          options: [
+            {
+              text: 'Entendido',
+              style: 'primary',
+              onPress: () => {
+                setModalConfig(null);
+                navigation.goBack();
+              },
+            },
+          ],
+        });
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -49,65 +150,159 @@ const CancelRequestScreen = ({ navigation, route }) => {
 
         <View style={styles.policyCard}>
           <Text style={styles.policyText}>
-            • Si el pedido aún no ha sido procesado, la cancelación es automática y el reembolso se emite en 24h.
+            • Si el pedido aún no ha sido despachado, la cancelación se aplica de inmediato.
           </Text>
           <Text style={styles.policyText}>
-            • Si el pedido ya está "En tránsito", la cancelación requiere aprobación. Intentaremos detener la entrega con el servicio de paquetería.
+            • Si el pedido ya está "{projection.statusLabel}" en ruta, la cancelación pasa a revisión para intentar detener la entrega con la empresa de envío.
           </Text>
           <Text style={styles.policyText}>
-            • En caso de que el paquete sea entregado antes de procesar la cancelación, deberás iniciar un proceso de "Devolución" tras recibirlo.
+            • Si el paquete se entrega antes de procesarse la cancelación, podrás abrir una devolución dentro de los {projection.returnWindowDays} días posteriores a la entrega.
           </Text>
         </View>
 
-        {isShipping ? (
+        {!canCancel ? (
           <View style={styles.transitBox}>
             <View style={styles.transitHeader}>
-              <Ionicons name="car-outline" size={24} color="#F5A623" />
-              <Text style={styles.transitTitle}>Verificación: Paquete Enviado</Text>
+              <Ionicons name="information-circle-outline" size={24} color={colors.warning} />
+              <Text style={styles.transitTitle}>
+                {projection.hasOpenCancellation
+                  ? 'Cancelación en revisión'
+                  : `Estado actual: ${projection.statusLabel}`}
+              </Text>
             </View>
             <View style={styles.statusDivider} />
             <Text style={styles.transitDesc}>
-              El sistema confirma que este paquete <Text style={{fontWeight: '700'}}>ya fue enviado físicamente</Text> y entregado a la paquetería.
-            </Text>
-            <View style={styles.trackingInfoBox}>
-               <Text style={styles.trackingInfoText}>Estado: En tránsito a tu domicilio</Text>
-               <Text style={styles.trackingInfoText}>Guía: TRK-{order.id || '987654321'}</Text>
-            </View>
-            <Text style={[styles.transitDesc, { marginTop: 12 }]}>
-              Cancelar ahora podría tomar más tiempo ya que dependemos de que la paquetería retorne el paquete. ¿Deseas solicitar la cancelación de todos modos?
+              {projection.hasOpenCancellation
+                ? 'Ya registraste una solicitud de cancelación para este pedido. Te notificaremos en cuanto el equipo de soporte confirme el resultado.'
+                : 'Este pedido ya completó su entrega o fue cancelado previamente, por lo que no admite una nueva cancelación.'}
             </Text>
           </View>
         ) : (
-          <View style={[styles.transitBox, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
-             <View style={styles.transitHeader}>
-              <Ionicons name="time-outline" size={24} color={colors.primary} />
-              <Text style={[styles.transitTitle, { color: colors.primary }]}>Verificación: En Almacén</Text>
+          <>
+            {isInTransit ? (
+              <View style={styles.transitBox}>
+                <View style={styles.transitHeader}>
+                  <Ionicons name="car-outline" size={24} color={colors.warning} />
+                  <Text style={styles.transitTitle}>Verificación: Paquete en ruta</Text>
+                </View>
+                <View style={styles.statusDivider} />
+                <Text style={styles.transitDesc}>
+                  El sistema confirma que este paquete{' '}
+                  <Text style={{ fontWeight: '700' }}>ya fue despachado</Text> con{' '}
+                  {projection.carrierName}.
+                </Text>
+                <View style={styles.trackingInfoBox}>
+                  <Text style={styles.trackingInfoText}>Estado: {projection.statusLabel}</Text>
+                  <Text style={styles.trackingInfoText}>Guía: {projection.trackingDisplay}</Text>
+                </View>
+                <Text style={[styles.transitDesc, { marginTop: 12 }]}>
+                  Cancelar ahora requiere coordinación con la empresa de envío para retornar el paquete. ¿Deseas enviar la solicitud?
+                </Text>
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.transitBox,
+                  { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+                ]}
+              >
+                <View style={styles.transitHeader}>
+                  <Ionicons name="time-outline" size={24} color={colors.primary} />
+                  <Text style={[styles.transitTitle, { color: colors.primary }]}>
+                    Verificación: Antes del despacho
+                  </Text>
+                </View>
+                <View style={[styles.statusDivider, { backgroundColor: colors.primary + '33' }]} />
+                <Text style={[styles.transitDesc, { color: colors.primary }]}>
+                  El pedido #{projection.shortId} aún se encuentra en{' '}
+                  <Text style={{ fontWeight: '700' }}>{projection.statusLabel}</Text>.
+                </Text>
+                <Text style={[styles.transitDesc, { color: colors.primary, marginTop: 12 }]}>
+                  La cancelación se realizará de forma automática al confirmar.
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.reasonCard}>
+              <Text style={styles.reasonTitle}>Motivo de cancelación</Text>
+              <View style={styles.chipsWrap}>
+                {CANCEL_REASONS.map((reason) => {
+                  const active = selectedReason === reason;
+                  return (
+                    <TouchableOpacity
+                      key={reason}
+                      style={[styles.reasonChip, active && styles.reasonChipActive]}
+                      onPress={() => setSelectedReason(reason)}
+                      activeOpacity={0.8}
+                      disabled={submitting}
+                    >
+                      <Text style={[styles.reasonChipText, active && styles.reasonChipTextActive]}>
+                        {reason}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TextInput
+                style={styles.reasonInput}
+                value={customReason}
+                onChangeText={setCustomReason}
+                placeholder="Detalles adicionales (opcional)"
+                placeholderTextColor={colors.textMuted}
+                multiline
+                maxLength={300}
+                editable={!submitting}
+              />
             </View>
-            <View style={[styles.statusDivider, { backgroundColor: colors.primary + '33' }]} />
-            <Text style={[styles.transitDesc, { color: colors.primary }]}>
-              El sistema confirma que este paquete <Text style={{fontWeight: '700'}}>aún no ha sido enviado</Text>. Se encuentra en nuestras instalaciones preparándose.
-            </Text>
-            <Text style={[styles.transitDesc, { color: colors.primary, marginTop: 12 }]}>
-              La cancelación se realizará de forma automática y el reembolso será procesado más rápido.
-            </Text>
-          </View>
+          </>
         )}
 
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        {isShipping ? (
+        {!canCancel ? (
+          <TouchableOpacity
+            style={[styles.btn, styles.btnOutline]}
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.btnOutlineText}>Volver</Text>
+          </TouchableOpacity>
+        ) : isInTransit ? (
           <View style={styles.doubleBtnContainer}>
-             <TouchableOpacity style={[styles.btn, styles.btnOutline]} onPress={() => navigation.goBack()} activeOpacity={0.8}>
-                <Text style={styles.btnOutlineText}>No cancelar</Text>
-             </TouchableOpacity>
-             <TouchableOpacity style={[styles.btn, styles.btnPrimary]} onPress={handleCancelRequest} activeOpacity={0.8}>
-                <Text style={styles.btnPrimaryText}>Cancelar pedido</Text>
-             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.btn, styles.btnOutline]}
+              onPress={() => navigation.goBack()}
+              activeOpacity={0.8}
+              disabled={submitting}
+            >
+              <Text style={styles.btnOutlineText}>No cancelar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.btn, styles.btnPrimary, submitting && styles.btnDisabled]}
+              onPress={handleCancelRequest}
+              activeOpacity={0.8}
+              disabled={submitting}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <Text style={styles.btnPrimaryText}>Solicitar cancelación</Text>
+              )}
+            </TouchableOpacity>
           </View>
         ) : (
-          <TouchableOpacity style={[styles.btn, styles.btnPrimary]} onPress={handleCancelRequest} activeOpacity={0.8}>
-            <Text style={styles.btnPrimaryText}>Confirmar cancelación</Text>
+          <TouchableOpacity
+            style={[styles.btn, styles.btnPrimary, submitting && styles.btnDisabled]}
+            onPress={handleCancelRequest}
+            activeOpacity={0.8}
+            disabled={submitting}
+          >
+            {submitting ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <Text style={styles.btnPrimaryText}>Confirmar cancelación</Text>
+            )}
           </TouchableOpacity>
         )}
       </View>
@@ -163,11 +358,11 @@ const getStyles = colors => StyleSheet.create({
     marginBottom: 12,
   },
   transitBox: {
-    backgroundColor: '#FFFBF0',
+    backgroundColor: colors.warningSoft,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#F5A623',
+    borderColor: colors.warning,
   },
   transitHeader: {
     flexDirection: 'row',
@@ -177,26 +372,26 @@ const getStyles = colors => StyleSheet.create({
   },
   statusDivider: {
     height: 1,
-    backgroundColor: '#F5A62333',
+    backgroundColor: colors.border,
     marginVertical: 12,
   },
   transitTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#F5A623',
+    color: colors.warning,
   },
   transitDesc: {
     fontSize: 14,
-    color: '#D48806',
+    color: colors.textSecondary,
     lineHeight: 20,
   },
   trackingInfoBox: {
-    backgroundColor: '#FFF',
+    backgroundColor: colors.surface,
     borderRadius: 8,
     padding: 12,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: '#F5A62333',
+    borderColor: colors.border,
   },
   trackingInfoText: {
     fontSize: 13,
@@ -248,6 +443,61 @@ const getStyles = colors => StyleSheet.create({
   doubleBtnContainer: {
     flexDirection: 'row',
     gap: 12,
+  },
+  btnDisabled: {
+    opacity: 0.6,
+  },
+  reasonCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginTop: 16,
+  },
+  reasonTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 12,
+  },
+  chipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  reasonChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  reasonChipActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+  reasonChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  reasonChipTextActive: {
+    color: colors.primary,
+  },
+  reasonInput: {
+    minHeight: 72,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.text,
+    textAlignVertical: 'top',
   },
 });
 

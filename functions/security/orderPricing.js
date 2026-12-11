@@ -1,77 +1,38 @@
 /**
- * Verificación autoritativa de precios, stock, cupones, ITBIS, envío y estado de pago.
+ * Verificación autoritativa de precios, stock, cupones, envío dinámico y estado de pago.
  * NUNCA confía en precios, totales o paymentStatus enviados por el cliente.
  */
 
 const { isValidId, sanitizeInput, sanitizeHttpsUrl } = require('./validators');
+const rustCore = require('../rust/rustCore');
+const pricingCore = require('./pricingCore');
+const variantCore = require('./variantCore');
+const catalogCore = require('./catalogCore');
 
-const FREE_SHIPPING_THRESHOLD = 1500;
-const SHIPPING_COST = 5.98;
-const TAX_RATE = 0.18;
-const MAX_DISCOUNT_PERCENT = 0.5;
-const MAX_DISCOUNT_AMOUNT_DOP = 5000;
+const TAX_RATE = pricingCore.DEFAULT_TAX_RATE; // 0 (ADR-0001)
+const MAX_DISCOUNT_PERCENT = pricingCore.MAX_DISCOUNT_PERCENT;
+const MAX_DISCOUNT_AMOUNT_DOP = pricingCore.MAX_DISCOUNT_AMOUNT_DOP;
 
-const BUILTIN_COUPONS = {
-  SAVE10: { percent: 0.1, active: true, minOrderAmount: 0 },
-};
-
-function resolveUnitPrice(product, requestedColor) {
-  if (!product) return NaN;
-  const colores = Array.isArray(product.colores) ? product.colores : [];
-  if (requestedColor && colores.length > 0) {
-    const variant = colores.find(
-      (c) => c?.id === requestedColor || c?.nombre === requestedColor || c?.name === requestedColor
-    );
-    if (variant && variant.price != null && Number.isFinite(Number(variant.price))) {
-      return Number(variant.price);
-    }
-  }
-  const base = product.sale_price ?? product.salePrice ?? product.price;
-  return Number(base);
-}
-
-function computeCouponDiscount(subtotal, couponCode, couponDoc, now = Date.now()) {
-  if (!couponCode) return { discount: 0, appliedCode: '' };
+function computeCouponDiscount(subtotal, couponCode, couponDoc, now = Date.now(), items = null) {
+  if (!couponCode) return { discount: 0, appliedCode: '', freeShipping: false };
   const normalized = sanitizeInput(String(couponCode), 32).toUpperCase();
-  if (!/^[A-Z0-9_-]+$/.test(normalized)) {
-    throw new Error('Código de cupón inválido.');
+  const engine = rustCore.isRustWasmLoaded() ? rustCore : null;
+  const evaluated = pricingCore.evaluateCoupon({
+    items,
+    subtotal,
+    couponCode: normalized,
+    couponDoc,
+    now,
+    rustEngine: engine,
+  });
+  if (!evaluated.valid) {
+    throw new Error(evaluated.error || 'Cupón no válido.');
   }
-
-  const rule = couponDoc || BUILTIN_COUPONS[normalized];
-  if (!rule || rule.active === false) {
-    throw new Error('El cupón no existe o está inactivo.');
-  }
-
-  if (rule.expiresAtMs && now > Number(rule.expiresAtMs)) {
-    throw new Error('El cupón ha expirado.');
-  }
-  if (rule.expiresAt && typeof rule.expiresAt?.toMillis === 'function' && now > rule.expiresAt.toMillis()) {
-    throw new Error('El cupón ha expirado.');
-  }
-
-  if (
-    rule.maxUses != null &&
-    Number.isFinite(Number(rule.maxUses)) &&
-    Number(rule.usedCount || 0) >= Number(rule.maxUses)
-  ) {
-    throw new Error('El cupón alcanzó su límite máximo de usos.');
-  }
-
-  const minOrder = Number(rule.minOrderAmount || 0);
-  if (subtotal < minOrder) {
-    throw new Error(`El cupón requiere una compra mínima de ${minOrder}.`);
-  }
-
-  let rawDiscount = 0;
-  if (typeof rule.percent === 'number' && rule.percent > 0) {
-    const cappedPct = Math.min(rule.percent, MAX_DISCOUNT_PERCENT);
-    rawDiscount = Math.round(subtotal * cappedPct);
-  } else if (typeof rule.amount === 'number' && rule.amount > 0) {
-    rawDiscount = Math.round(rule.amount);
-  }
-
-  const discount = Math.max(0, Math.min(rawDiscount, MAX_DISCOUNT_AMOUNT_DOP, subtotal));
-  return { discount, appliedCode: normalized };
+  return {
+    discount: evaluated.discount,
+    appliedCode: evaluated.appliedCode,
+    freeShipping: evaluated.freeShipping,
+  };
 }
 
 function calculateVerifiedOrder({
@@ -79,6 +40,11 @@ function calculateVerifiedOrder({
   couponCode = '',
   catalogById,
   couponDoc = null,
+  shipping = {},
+  shippingZones = [],
+  shippingCompanies = [],
+  globalSettings = null,
+  taxRate = TAX_RATE,
   clientTotals = {},
   now = Date.now(),
 }) {
@@ -93,7 +59,6 @@ function calculateVerifiedOrder({
   }
 
   const verifiedItems = [];
-  let subtotal = 0;
   let tamperDetected = false;
   const tamperReasons = [];
 
@@ -108,65 +73,84 @@ function calculateVerifiedOrder({
       throw new Error(`Producto no encontrado en catálogo: ${itemId}`);
     }
 
-    const prodStatus = String(product.status || '').toLowerCase();
-    if (prodStatus === 'paused' || prodStatus === 'pausado' || prodStatus === 'rejected') {
+    if (!catalogCore.isProductPubliclyVisible(product)) {
       throw new Error(`El producto "${product.title || product.name || itemId}" no está disponible.`);
     }
 
     const qty = Math.floor(Number(rawItem?.quantity));
-    if (!Number.isFinite(qty) || qty < 1 || qty > 99) {
+    if (!Number.isFinite(qty) || qty < 1 || qty > variantCore.MAX_CART_QTY) {
       throw new Error('Cantidad inválida (debe estar entre 1 y 99).');
     }
 
-    if (product.stock != null && Number.isFinite(Number(product.stock)) && Number(product.stock) < qty) {
-      throw new Error(`Stock insuficiente para "${product.title || product.name || itemId}".`);
-    }
+    const requestedColor = rawItem?.color
+      ? sanitizeInput(String(rawItem.color), variantCore.MAX_COLOR_LENGTH)
+      : null;
+    const requestedSize = sanitizeInput(String(rawItem?.size || ''), variantCore.MAX_SIZE_LENGTH);
+    const resolvedVariant = variantCore.resolveVariantSelection(product, {
+      color: requestedColor,
+      dimensions: rawItem?.dimensions,
+      size: requestedSize,
+    });
 
-    const requestedColor = rawItem?.color ? sanitizeInput(String(rawItem.color), 40) : null;
-    const unitPrice = resolveUnitPrice(product, requestedColor);
+    const unitPrice = pricingCore.resolveUnitPrice(product, requestedColor);
     if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
       throw new Error(`Precio inválido en catálogo para ${itemId}.`);
     }
 
     if (rawItem?.price != null && Number.isFinite(Number(rawItem.price))) {
-      if (Math.abs(Number(rawItem.price) - unitPrice) > 0.05) {
+      const tampered = rustCore.isRustWasmLoaded()
+        ? rustCore.isPriceTamperedRust(Number(rawItem.price), unitPrice)
+        : Math.abs(Number(rawItem.price) - unitPrice) > 0.05;
+      if (tampered) {
         tamperDetected = true;
         tamperReasons.push(`item:${itemId}:client=${rawItem.price}:server=${unitPrice}`);
       }
     }
-
-    subtotal += unitPrice * qty;
 
     verifiedItems.push({
       id: itemId,
       name: sanitizeInput(String(product.title || product.name || 'Producto'), 200),
       price: +unitPrice.toFixed(2),
       quantity: qty,
-      size: sanitizeInput(String(rawItem?.size || ''), 20),
-      color: requestedColor,
-      image: sanitizeHttpsUrl(product.image_url || product.image || ''),
+      size: sanitizeInput(
+        String(resolvedVariant.formattedSize || requestedSize || ''),
+        variantCore.MAX_SIZE_LENGTH
+      ),
+      color: resolvedVariant.color || requestedColor,
+      image: sanitizeHttpsUrl(
+        resolvedVariant.thumbUri || product.image_url || product.image || ''
+      ),
       vendorId: product.vendor_id || product.vendorId || null,
+      category: product.category || '',
+      weightKg: Number(product.weightKg ?? product.weight ?? 0) || 0,
     });
   }
 
-  subtotal = +subtotal.toFixed(2);
-  const { discount, appliedCode } = computeCouponDiscount(
-    subtotal,
-    couponCode,
+  variantCore.validateOrderLinesStock(items, catalogById);
+
+  const normalizedCouponCode = couponCode ? sanitizeInput(String(couponCode), 32).toUpperCase() : '';
+  const engine = rustCore.isRustWasmLoaded() ? rustCore : null;
+  const quote = pricingCore.computeOrderQuote({
+    items: verifiedItems,
+    couponCode: normalizedCouponCode,
     couponDoc,
-    now
-  );
+    shippingZones,
+    shippingCompanies,
+    globalSettings,
+    destinationProvincia: shipping?.provincia || '',
+    destinationCity: shipping?.city || '',
+    destinationProvinciaId: shipping?.provinciaId || null,
+    taxRate,
+    clientTotal: clientTotals?.total,
+    now,
+    rustEngine: engine,
+    allowGlobalFallbackWithoutAddress: true,
+    throwOnCouponError: true,
+  });
 
-  const isFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
-  const shippingCost = isFreeShipping ? 0 : SHIPPING_COST;
-  const taxes = +(subtotal * TAX_RATE).toFixed(2);
-  const total = +Math.max(0, subtotal - discount + shippingCost + taxes).toFixed(2);
-
-  if (clientTotals?.total != null && Number.isFinite(Number(clientTotals.total))) {
-    if (Math.abs(Number(clientTotals.total) - total) > 0.05) {
-      tamperDetected = true;
-      tamperReasons.push(`total:client=${clientTotals.total}:server=${total}`);
-    }
+  if (quote.totalTampered) {
+    tamperDetected = true;
+    tamperReasons.push(`total:client=${clientTotals.total}:server=${quote.total}`);
   }
 
   const vendorIds = [
@@ -174,14 +158,15 @@ function calculateVerifiedOrder({
   ];
 
   return {
-    items: verifiedItems,
+    items: verifiedItems.map(({ category, weightKg, ...rest }) => rest),
     vendorIds,
-    subtotal,
-    discount,
-    couponCode: appliedCode,
-    shippingCost,
-    taxes,
-    total,
+    subtotal: quote.subtotal,
+    discount: quote.discount,
+    couponCode: quote.couponCode,
+    shippingCost: quote.shippingCost,
+    shippingQuote: quote.shippingQuote,
+    taxes: quote.taxes,
+    total: quote.total,
     // El estado de pago siempre comienza pendiente hasta confirmación de pasarela/webhook
     paymentStatus: 'pending_verification',
     status: 'pending',
@@ -191,9 +176,12 @@ function calculateVerifiedOrder({
 }
 
 module.exports = {
-  FREE_SHIPPING_THRESHOLD,
-  SHIPPING_COST,
   TAX_RATE,
+  MAX_DISCOUNT_PERCENT,
+  MAX_DISCOUNT_AMOUNT_DOP,
+  resolveUnitPrice: pricingCore.resolveUnitPrice,
+  computeCouponDiscount,
   calculateVerifiedOrder,
+  pricingCore,
+  isRustEngineActive: () => rustCore.isRustWasmLoaded(),
 };
-

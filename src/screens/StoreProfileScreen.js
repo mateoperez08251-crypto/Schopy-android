@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,8 +7,9 @@ import {
   TextInput,
   StyleSheet,
   Share,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
 import { useTheme } from '../theme/ThemeProvider';
@@ -18,6 +19,10 @@ import ProductCard from '../components/ProductCard';
 import OptimizedImage from '../components/OptimizedImage';
 import EmptyState from '../components/EmptyState';
 import { sanitizeRouteId, sanitizeRouteText } from '../utils/safeLinking';
+import { getCachedVendor, fetchVendorCached } from '../utils/vendorCache';
+import { filterAndRankCatalog } from '../domain/catalog';
+
+const EMPTY_ARR = [];
 
 const StoreProfileScreen = ({ route, navigation }) => {
   const { colors } = useTheme();
@@ -27,27 +32,89 @@ const StoreProfileScreen = ({ route, navigation }) => {
 
   const rawParams = route.params ?? {};
   const sellerId = sanitizeRouteId(rawParams.sellerId || rawParams.storeId);
-  const sellerName =
-    sanitizeRouteText(rawParams.sellerName || rawParams.storeName, 80) ||
-    'Tienda en Schopy';
-  const storeSubtitle = sanitizeRouteText(rawParams.storeSubtitle, 80);
-  const storeImage = typeof rawParams.storeImage === 'string' ? rawParams.storeImage : '';
-  const verified = Boolean(rawParams.verified);
-  const isTopStore = Boolean(rawParams.isTopStore);
+  const [vendorInfo, setVendorInfo] = useState(() => getCachedVendor(sellerId));
 
-  const products = useStore((s) => s.products || []);
-  const followedStores = useStore((s) => s.followedStores || []);
+  useEffect(() => {
+    if (!sellerId) return undefined;
+    const cached = getCachedVendor(sellerId);
+    if (cached) {
+      setVendorInfo(cached);
+      return undefined;
+    }
+    let cancelled = false;
+    fetchVendorCached(sellerId).then((data) => {
+      if (!cancelled && data) setVendorInfo(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sellerId]);
+
+  const rawSellerName = sanitizeRouteText(rawParams.sellerName || rawParams.storeName, 80);
+  const isGenericFallback =
+    !rawSellerName ||
+    rawSellerName === 'Tienda verificada' ||
+    rawSellerName === 'Tienda en Schopy';
+  const sellerName =
+    (isGenericFallback ? vendorInfo?.store_name : rawSellerName) ||
+    vendorInfo?.store_name ||
+    rawSellerName ||
+    'Tienda en Schopy';
+  const storeSubtitle =
+    sanitizeRouteText(rawParams.storeSubtitle, 80) ||
+    sanitizeRouteText(vendorInfo?.description, 80);
+  const storeImage =
+    (typeof vendorInfo?.logo_url === 'string' && vendorInfo.logo_url.startsWith('https://')
+      ? vendorInfo.logo_url
+      : '') ||
+    (typeof rawParams.storeImage === 'string' ? rawParams.storeImage : '');
+  const verified = Boolean(vendorInfo?.verified ?? rawParams.verified);
+  const isTopStore = Boolean(vendorInfo?.is_top_store ?? rawParams.isTopStore);
+
+  const products = useStore((s) => s.products || EMPTY_ARR);
+  const fetchVendorProducts = useStore((s) => s.fetchVendorProducts);
+  const followedStores = useStore((s) => s.followedStores || EMPTY_ARR);
   const toggleFollowStore = useStore((s) => s.toggleFollowStore);
+  const [remoteStoreProducts, setRemoteStoreProducts] = useState([]);
+
+  useEffect(() => {
+    if (!sellerId || typeof fetchVendorProducts !== 'function') {
+      setRemoteStoreProducts([]);
+      return undefined;
+    }
+    let cancelled = false;
+    fetchVendorProducts(sellerId).then((items) => {
+      if (!cancelled && Array.isArray(items)) {
+        setRemoteStoreProducts(items);
+      }
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sellerId, fetchVendorProducts]);
+
+  const handleSelectProduct = useCallback(
+    (p) => {
+      if (p?.id) navigation.push('Detail', { id: p.id });
+    },
+    [navigation]
+  );
 
   const [query, setQuery] = useState('');
   const [activeCat, setActiveCat] = useState('Todo');
 
   const storeProducts = useMemo(() => {
-    if (!sellerId) return products.slice(0, 12);
-    return products.filter(
-      (p) => p.vendorId === sellerId || p.sellerId === sellerId
-    );
-  }, [products, sellerId]);
+    if (!sellerId) return [];
+    const seen = new Set();
+    const out = [];
+    for (const p of [...remoteStoreProducts, ...products]) {
+      if (!p?.id || seen.has(String(p.id))) continue;
+      if (String(p.vendorId || p.sellerId || '') !== String(sellerId)) continue;
+      seen.add(String(p.id));
+      out.push(p);
+    }
+    return out;
+  }, [remoteStoreProducts, products, sellerId]);
 
   const isFollowing = followedStores.some((store) =>
     typeof store === 'string' ? store === sellerId : store.id === sellerId
@@ -62,21 +129,12 @@ const StoreProfileScreen = ({ route, navigation }) => {
   }, [storeProducts]);
 
   const filteredProducts = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return storeProducts.filter((p) => {
-      if (activeCat !== 'Todo' && String(p.category || '') !== activeCat) {
-        return false;
-      }
-      if (q) {
-        return (
-          String(p.name || '').toLowerCase().includes(q) ||
-          String(p.category || '').toLowerCase().includes(q) ||
-          String(p.brand || '').toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [storeProducts, activeCat, query]);
+    return filterAndRankCatalog(storeProducts, {
+      query,
+      category: activeCat,
+      vendorId: sellerId,
+    }).items;
+  }, [storeProducts, activeCat, query, sellerId]);
 
   const totalSold = useMemo(
     () => storeProducts.reduce((sum, p) => sum + (Number(p.sold) || 0), 0),
@@ -116,13 +174,15 @@ const StoreProfileScreen = ({ route, navigation }) => {
   }, [sellerName, sellerId, showToast]);
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safe}>
+    <View style={[styles.safe, { paddingTop: Math.max(insets.top, StatusBar.currentHeight || 28) }]}>
       {/* Contextual Header sin logo */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             style={styles.roundBtn}
+            delayPressIn={0}
+            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Volver atrás"
             activeOpacity={0.8}
@@ -134,7 +194,9 @@ const StoreProfileScreen = ({ route, navigation }) => {
               {sellerName}
             </Text>
             <Text style={styles.headerSub} numberOfLines={1}>
-              República Dominicana · Envío 24h
+              {vendorInfo?.city
+                ? `${vendorInfo.city}, República Dominicana`
+                : 'República Dominicana'}
             </Text>
           </View>
         </View>
@@ -142,6 +204,8 @@ const StoreProfileScreen = ({ route, navigation }) => {
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={styles.chatHeaderBtn}
+            delayPressIn={0}
+            hitSlop={8}
             onPress={() =>
               navigation.navigate('VendorChat', {
                 vendorId: sellerId || 'default',
@@ -162,6 +226,8 @@ const StoreProfileScreen = ({ route, navigation }) => {
 
           <TouchableOpacity
             style={styles.roundBtn}
+            delayPressIn={0}
+            hitSlop={8}
             onPress={handleShareStore}
             accessibilityRole="button"
             accessibilityLabel="Compartir tienda"
@@ -316,19 +382,20 @@ const StoreProfileScreen = ({ route, navigation }) => {
           </View>
         ) : (
           <View style={styles.edgeGrid}>
-            {filteredProducts.map((p) => (
+            {filteredProducts.map((p, idx) => (
               <View key={p.id} style={styles.edgeCell}>
                 <ProductCard
                   product={p}
                   edgeToEdge={true}
-                  onPress={() => navigation.push('Detail', { id: p.id })}
+                  isRightColumn={idx % 2 === 1}
+                  onSelect={handleSelectProduct}
                 />
               </View>
             ))}
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -354,9 +421,9 @@ const getStyles = (colors) =>
       gap: 10,
     },
     roundBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 44,
+      height: 44,
+      borderRadius: 22,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
@@ -364,9 +431,9 @@ const getStyles = (colors) =>
       justifyContent: 'center',
     },
     chatHeaderBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 44,
+      height: 44,
+      borderRadius: 22,
       backgroundColor: colors.primarySoft,
       borderWidth: 1,
       borderColor: colors.primaryEdge,

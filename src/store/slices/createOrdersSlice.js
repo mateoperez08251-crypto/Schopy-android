@@ -1,14 +1,7 @@
-import { db, auth } from '../../config/firebaseConfig';
-import {
-  collection,
-  query,
-  where,
-  onSnapshot,
-  orderBy,
-  limit,
-} from 'firebase/firestore';
+import { auth } from '../../config/firebaseConfig';
 import { createVerifiedOrderApi } from '../../middleware/apiMiddleware';
 import { logSecurityEvent, SecurityEventType } from '../../middleware/security';
+import { getAppSessionCoordinator } from '../../adapters/firebaseSessionAdapter';
 
 const ORDERS_PAGE_STEP = 20;
 
@@ -17,7 +10,6 @@ export const createOrdersSlice = (set, get) => ({
   ordersLoading: false,
   ordersLimit: ORDERS_PAGE_STEP,
   hasMoreOrders: false,
-  ordersUnsub: null,
 
   // Crea el pedido exclusivamente vía Cloud Function con verificación de precios y pago en servidor
   placeOrder: async (orderData) => {
@@ -40,12 +32,15 @@ export const createOrdersSlice = (set, get) => ({
       const d = orderData || {};
       const safeItems = Array.isArray(d.items)
         ? d.items.map((it) => ({
-            id: String(it.id || '').slice(0, 128),
-            price: Number(it.price) || 0,
-            quantity: Math.max(1, Math.min(99, Math.floor(Number(it.quantity) || 1))),
-            size: String(it.size || '').slice(0, 20),
-            color: it.color ? String(it.color).slice(0, 40) : null,
-          }))
+          id: String(it.id || '').slice(0, 128),
+          price: Number(it.price) || 0,
+          quantity: Math.max(1, Math.min(99, Math.floor(Number(it.quantity) || 1))),
+          size: String(it.size || '').slice(0, 80),
+          color: it.color ? String(it.color).slice(0, 60) : null,
+          ...(it.dimensions && typeof it.dimensions === 'object'
+            ? { dimensions: it.dimensions }
+            : {}),
+        }))
         : [];
 
       const safeShipping = {
@@ -96,68 +91,10 @@ export const createOrdersSlice = (set, get) => ({
     }
   },
 
-  subscribeOrders: (customLimit = null) => {
-    const { user, ordersUnsub, ordersLimit } = get();
-    const fbUser = auth.currentUser;
-    if (!user || !fbUser) return;
-    if (ordersUnsub && !customLimit) return;
-    if (ordersUnsub && customLimit) {
-      ordersUnsub();
-    }
-
-    const activeLimit = customLimit || ordersLimit || ORDERS_PAGE_STEP;
-    set({ ordersLoading: true });
-
-    const q = query(
-      collection(db, 'orders'),
-      where('userId', '==', fbUser.uid),
-      orderBy('createdAt', 'desc'),
-      limit(activeLimit)
-    );
-
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const items = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            ...data,
-            date:
-              data.createdAt?.toDate()?.toLocaleDateString('es-ES', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              }) || 'Procesando...',
-          };
-        });
-        set({
-          orders: items,
-          ordersLoading: false,
-          hasMoreOrders: items.length >= activeLimit,
-        });
-      },
-      () => {
-        set({ ordersLoading: false });
-      }
-    );
-
-    set({ ordersUnsub: unsub });
-  },
-
   loadMoreOrders: () => {
-    const { hasMoreOrders, ordersLimit, subscribeOrders } = get();
+    const { hasMoreOrders, ordersLimit } = get();
     if (!hasMoreOrders) return;
     const nextLimit = (ordersLimit || ORDERS_PAGE_STEP) + ORDERS_PAGE_STEP;
-    set({ ordersLimit: nextLimit });
-    subscribeOrders(nextLimit);
-  },
-
-  unsubscribeOrders: () => {
-    const { ordersUnsub } = get();
-    if (ordersUnsub) {
-      ordersUnsub();
-    }
-    set({ ordersUnsub: null, ordersLoading: false });
+    getAppSessionCoordinator().setOrdersLimit(nextLimit);
   },
 });

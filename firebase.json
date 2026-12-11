@@ -19,7 +19,9 @@
       "supabase/**",
       "marketing/**",
       "_design_ref/**",
-      "Anthropic-Cybersecurity-Skills/**"
+      "Anthropic-Cybersecurity-Skills/**",
+      "loadtests/**",
+      "docker-compose*.yml"
     ],
     "rewrites": [
       {
@@ -114,6 +116,30 @@
         ]
       }
     ]
+  },
+  "emulators": {
+    "auth": {
+      "host": "127.0.0.1",
+      "port": 9099
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5001
+    },
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8080
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 9199
+    },
+    "ui": {
+      "enabled": true,
+      "host": "127.0.0.1",
+      "port": 4000
+    },
+    "singleProjectMode": true
   },
   "functions": [
     {

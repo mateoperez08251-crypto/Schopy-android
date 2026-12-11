@@ -55,13 +55,6 @@ const MySizesScreen = ({ navigation }) => {
 
   const userProfile = useStore((s) => s.userProfile);
   const updateUserProfile = useStore((s) => s.updateUserProfile);
-  const subscribeProfile = useStore((s) => s.subscribeProfile);
-  const unsubscribeProfile = useStore((s) => s.unsubscribeProfile);
-
-  useEffect(() => {
-    subscribeProfile();
-    return () => unsubscribeProfile();
-  }, [subscribeProfile, unsubscribeProfile]);
 
   const saved = userProfile?.sizes || {};
 

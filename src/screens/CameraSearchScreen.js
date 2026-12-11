@@ -19,6 +19,7 @@ import { useToast } from '../components/Toast';
 import ProductCard from '../components/ProductCard';
 import { validateMediaAsset } from '../utils/validators';
 import { logSecurityEvent, SecurityEventType } from '../middleware/security';
+import { filterAndRankCatalog } from '../domain/catalog';
 
 const VISUAL_CATEGORIES = ['Todo', 'Moda', 'Electrónica', 'Hogar', 'Belleza', 'Deportes'];
 
@@ -36,26 +37,10 @@ const CameraSearchScreen = ({ navigation }) => {
   const [activeCat, setActiveCat] = useState('Todo');
 
   const matches = useMemo(() => {
-    const q = visualHint.trim().toLowerCase();
-    return products
-      .filter((p) => {
-        if (
-          activeCat !== 'Todo' &&
-          p.category &&
-          !p.category.toLowerCase().includes(activeCat.toLowerCase())
-        ) {
-          return false;
-        }
-        if (q) {
-          return (
-            String(p.name || '').toLowerCase().includes(q) ||
-            String(p.category || '').toLowerCase().includes(q) ||
-            String(p.brand || '').toLowerCase().includes(q)
-          );
-        }
-        return true;
-      })
-      .slice(0, 6);
+    return filterAndRankCatalog(products, {
+      query: visualHint,
+      category: activeCat,
+    }).items.slice(0, 6);
   }, [products, activeCat, visualHint]);
 
   const handleCapture = useCallback(async () => {

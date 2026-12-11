@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from "../theme/ThemeProvider";
 import { spacing, radius } from '../theme/spacing';
+import { projectOrderLifecycle } from '../domain/orderLifecycle';
 
 const OrderConfirmationScreen = ({ route, navigation }) => {
   const {
@@ -21,6 +22,7 @@ const OrderConfirmationScreen = ({ route, navigation }) => {
   const styles = getStyles(colors);
 
   const order = route.params?.order || {};
+  const projection = projectOrderLifecycle(order);
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -80,9 +82,13 @@ const OrderConfirmationScreen = ({ route, navigation }) => {
                       {item.name}
                     </Text>
                     <Text style={styles.itemMeta}>
-                      {item.size && `Talla: ${item.size}`}
-                      {item.color ? ` · ${item.color}` : ''}
-                      {` · x${item.quantity}`}
+                      {[
+                        item.color || null,
+                        item.size || null,
+                        `x${item.quantity || 1}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </Text>
                   </View>
                   <Text style={styles.itemPrice}>{formatPrice(item.price * item.quantity)}</Text>
@@ -91,9 +97,12 @@ const OrderConfirmationScreen = ({ route, navigation }) => {
             })}
             <View style={styles.divider} />
             <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total pagado</Text>
+              <Text style={styles.totalLabel}>{projection.totalLabel}</Text>
               <Text style={styles.totalValue}>{formatPrice(order.total)}</Text>
             </View>
+            <Text style={[styles.itemMeta, { marginTop: 4 }]}>
+              {`Estado de pago: ${projection.paymentLabel}`}
+            </Text>
           </View>
 
           {/* Info cards */}
@@ -101,12 +110,12 @@ const OrderConfirmationScreen = ({ route, navigation }) => {
             <View style={styles.infoCard}>
               <Ionicons name="time-outline" size={22} color={colors.primary} />
               <Text style={styles.infoLabel}>Entrega estimada</Text>
-              <Text style={styles.infoValue}>3-5 días hábiles</Text>
+              <Text style={styles.infoValue}>{projection.etaLabel.replace(/^Entrega estimada:\s*/i, '')}</Text>
             </View>
             <View style={styles.infoCard}>
               <Ionicons name="shield-checkmark-outline" size={22} color={colors.success} />
               <Text style={styles.infoLabel}>Garantía</Text>
-              <Text style={styles.infoValue}>30 días</Text>
+              <Text style={styles.infoValue}>{`${projection.returnWindowDays} días`}</Text>
             </View>
           </View>
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,12 +13,18 @@ import CartItem from '../components/CartItem';
 import EmptyState from '../components/EmptyState';
 import RecentlyViewedRow from '../components/RecentlyViewedRow';
 import OptimizedImage from '../components/OptimizedImage';
+import VariantModal from '../components/VariantModal';
 import { useStore } from '../store/useStore';
 import { useTheme } from '../theme/ThemeProvider';
 import { spacing, radius, layout } from '../theme/spacing';
 import { useToast } from '../components/Toast';
-
-const FREE_SHIPPING_THRESHOLD = 1500;
+import { db } from '../config/firebaseConfig';
+import {
+  computeOrderQuote,
+  loadClientShippingConfig,
+  resolveShippingQuote,
+} from '../domain/orderPricing';
+import { enrichCartLines, resolveQuickAdd } from '../domain/productVariants';
 
 const CartScreen = ({ navigation }) => {
   const { colors } = useTheme();
@@ -28,28 +34,51 @@ const CartScreen = ({ navigation }) => {
 
   const cart = useStore((s) => s.cart);
   const products = useStore((s) => s.products);
+  const address = useStore((s) => s.address);
+  const discountCode = useStore((s) => s.discountCode);
   const discountAmount = useStore((s) => s.discountAmount);
-  const removeFromCart = useStore((s) => s.removeFromCart);
+  const couponRule = useStore((s) => s.couponRule);
+  const removeCartLines = useStore((s) => s.removeCartLines);
   const addToCart = useStore((s) => s.addToCart);
   const getRecommendations = useStore((s) => s.getRecommendations);
-
-  const [selectedIds, setSelectedIds] = useState(
-    () => new Set(cart.map((c) => `${c.productId}-${c.size}`))
-  );
+  const [variantTarget, setVariantTarget] = useState(null);
+  const [shippingCfg, setShippingCfg] = useState({
+    shippingZones: [],
+    shippingCompanies: [],
+    globalSettings: null,
+  });
 
   useEffect(() => {
+    let cancelled = false;
+    loadClientShippingConfig(db).then((cfg) => {
+      if (!cancelled && cfg) setShippingCfg(cfg);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const baseItems = useMemo(() => enrichCartLines(cart, products), [cart, products]);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const knownKeysRef = useRef(new Set());
+
+  useEffect(() => {
+    const validKeys = new Set(baseItems.map((it) => it.lineKey));
+    const newlyAddedKeys = baseItems
+      .filter((it) => !knownKeysRef.current.has(it.lineKey) && !it.isOutOfStock)
+      .map((it) => it.lineKey);
+
     setSelectedIds((prev) => {
-      const validKeys = new Set(cart.map((c) => `${c.productId}-${c.size}`));
       const next = new Set();
       prev.forEach((k) => {
         if (validKeys.has(k)) next.add(k);
       });
-      validKeys.forEach((k) => {
-        if (!prev.has(k) && prev.size === 0) next.add(k);
-      });
-      return next.size === 0 && cart.length > 0 && prev.size === 0 ? validKeys : next;
+      newlyAddedKeys.forEach((k) => next.add(k));
+      return next;
     });
-  }, [cart]);
+
+    knownKeysRef.current = validKeys;
+  }, [baseItems]);
 
   const bottomNavHeight = 76;
   const bottomNavMargin = Math.max(insets.bottom, 14) + 8;
@@ -57,23 +86,11 @@ const CartScreen = ({ navigation }) => {
 
   const items = useMemo(
     () =>
-      cart
-        .map((c) => {
-          const p = products.find((pr) => pr.id === c.productId);
-          const key = `${c.productId}-${c.size}`;
-          return p
-            ? {
-                ...p,
-                size: c.size,
-                quantity: c.quantity,
-                color: c.color,
-                isSelected: selectedIds.has(key),
-                cartKey: key,
-              }
-            : null;
-        })
-        .filter(Boolean),
-    [cart, products, selectedIds]
+      baseItems.map((it) => ({
+        ...it,
+        isSelected: selectedIds.has(it.lineKey),
+      })),
+    [baseItems, selectedIds]
   );
 
   const storeGroups = useMemo(() => {
@@ -95,24 +112,29 @@ const CartScreen = ({ navigation }) => {
 
   const selectedItems = useMemo(() => items.filter((it) => it.isSelected), [items]);
 
-  const subtotal = useMemo(
-    () => selectedItems.reduce((sum, it) => sum + Number(it.price || 0) * it.quantity, 0),
-    [selectedItems]
-  );
-
-  const offerSavings = useMemo(
+  const cartQuote = useMemo(
     () =>
-      selectedItems.reduce((sum, it) => {
-        const orig = Number(it.originalPrice || 0);
-        const price = Number(it.price || 0);
-        return orig > price ? sum + (orig - price) * it.quantity : sum;
-      }, 0),
-    [selectedItems]
+      computeOrderQuote({
+        items: selectedItems,
+        couponCode: discountCode,
+        couponDoc: couponRule,
+        shippingZones: shippingCfg.shippingZones,
+        shippingCompanies: shippingCfg.shippingCompanies,
+        globalSettings: shippingCfg.globalSettings,
+        destinationProvincia: address?.provincia || '',
+        destinationCity: address?.city || '',
+        destinationProvinciaId: address?.provinciaId || null,
+      }),
+    [selectedItems, discountCode, couponRule, shippingCfg, address]
   );
 
-  const shipping = subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : 250;
-  const total = Math.max(0, subtotal + shipping - discountAmount);
-  const totalSavings = offerSavings + Number(discountAmount || 0);
+  const subtotal = cartQuote.subtotal;
+  const offerSavings = cartQuote.offerSavings;
+  const activeDiscount = couponRule ? cartQuote.discount : Number(discountAmount || 0);
+  const shippingQuote = cartQuote.shippingQuote;
+  const shipping = shippingQuote.cost;
+  const total = Math.max(0, subtotal - activeDiscount + shipping);
+  const totalSavings = offerSavings + activeDiscount;
 
   const recommendedItems = useMemo(() => {
     const inCartIds = new Set(cart.map((c) => c.productId));
@@ -151,9 +173,49 @@ const CartScreen = ({ navigation }) => {
 
   const handleClearSelected = () => {
     if (selectedItems.length === 0) return;
-    selectedItems.forEach((it) => removeFromCart(it.id, it.size));
+    removeCartLines(selectedItems.map((it) => it.lineKey));
     setSelectedIds(new Set());
     showToast('Artículos eliminados del carrito', 'info');
+  };
+
+  const handleQuickAddRec = (rec) => {
+    const quick = resolveQuickAdd(rec);
+    if (quick.status === 'out_of_stock') {
+      showToast('Este artículo está agotado', 'info');
+      return;
+    }
+    if (quick.status === 'needs_selection') {
+      setVariantTarget({
+        product: rec,
+        initialColor: quick.autoSelection?.color || null,
+        initialDimensions: quick.autoSelection?.dimensions || {},
+      });
+      return;
+    }
+    const res = addToCart(quick.payload);
+    if (!res?.ok) {
+      showToast(`Ya tienes el máximo disponible (${res?.maxAllowed ?? 0}) en tu carrito`, 'info');
+      return;
+    }
+    showToast(
+      res.capped ? `Añadimos ${res.addedQty} (máximo disponible)` : 'Añadido al carrito',
+      'cart'
+    );
+  };
+
+  const handleCheckout = () => {
+    if (items.length === 0 || selectedItems.length === 0) return;
+    const stockIssue = selectedItems.find((it) => it.isOutOfStock || it.exceedsStock);
+    if (stockIssue) {
+      showToast(
+        'Ajusta o desmarca los artículos sin stock suficiente antes de pagar.',
+        'info'
+      );
+      return;
+    }
+    navigation.navigate('Checkout', {
+      selectedLineKeys: selectedItems.map((it) => it.lineKey),
+    });
   };
 
   return (
@@ -248,7 +310,16 @@ const CartScreen = ({ navigation }) => {
             <View style={styles.groupsList}>
               {storeGroups.map((group) => {
                 const allChecked = group.items.every((it) => selectedIds.has(it.cartKey));
-                const freeShipStore = group.subtotal >= FREE_SHIPPING_THRESHOLD;
+                const groupShip = resolveShippingQuote({
+                  subtotal: group.subtotal,
+                  destinationProvincia: address?.provincia || '',
+                  destinationCity: address?.city || '',
+                  destinationProvinciaId: address?.provinciaId || null,
+                  shippingZones: shippingCfg.shippingZones,
+                  shippingCompanies: shippingCfg.shippingCompanies,
+                  globalSettings: shippingCfg.globalSettings,
+                });
+                const freeShipStore = !groupShip.pendingAddress && groupShip.isFree;
                 return (
                   <View key={group.storeId} style={styles.storeCard}>
                     <View style={styles.storeHeader}>
@@ -269,7 +340,7 @@ const CartScreen = ({ navigation }) => {
 
                       <View style={[styles.storeShipBadge, !freeShipStore && styles.storeCourierBadge]}>
                         <Text style={[styles.storeShipText, !freeShipStore && styles.storeCourierText]}>
-                          {freeShipStore ? 'Envío gratis' : 'Caribe Express'}
+                          {freeShipStore ? 'Envío gratis' : 'Envío automático'}
                         </Text>
                       </View>
                     </View>
@@ -277,11 +348,19 @@ const CartScreen = ({ navigation }) => {
                     <View>
                       {group.items.map((item, idx) => (
                         <CartItem
-                          key={item.cartKey}
+                          key={item.lineKey}
                           item={item}
                           showDivider={idx < group.items.length - 1}
-                          onToggle={() => toggleItem(item.cartKey)}
+                          onToggle={() => toggleItem(item.lineKey)}
                           onOpenDetail={() => navigation.navigate('Detail', { id: item.id })}
+                          onLimitReached={(it) =>
+                            showToast(
+                              it.effectiveStock != null
+                                ? `Máximo ${it.effectiveStock} disponibles en stock`
+                                : 'Cantidad máxima alcanzada',
+                              'info'
+                            )
+                          }
                         />
                       ))}
                     </View>
@@ -329,20 +408,24 @@ const CartScreen = ({ navigation }) => {
               )}
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Envío</Text>
-                <Text style={[styles.summaryValue, shipping === 0 && { color: colors.success }]}>
-                  {shipping === 0 ? 'Gratis' : `RD$ ${shipping.toLocaleString('en-US')}`}
+                <Text style={[styles.summaryValue, !shippingQuote.pendingAddress && shipping === 0 && { color: colors.success }]}>
+                  {shippingQuote.pendingAddress
+                    ? 'Según dirección'
+                    : shipping === 0
+                      ? 'Gratis'
+                      : `RD$ ${shipping.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
                 </Text>
               </View>
-              {discountAmount > 0 && (
+              {activeDiscount > 0 && (
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>Cupón aplicado</Text>
                   <Text style={[styles.summaryValue, { color: colors.success }]}>
-                    {`-RD$ ${Number(discountAmount).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
+                    {`-RD$ ${Number(activeDiscount).toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
                   </Text>
                 </View>
               )}
               <View style={[styles.summaryRow, styles.totalRow]}>
-                <Text style={styles.totalLabel}>Total (ITBIS incluido)</Text>
+                <Text style={styles.totalLabel}>Total</Text>
                 <Text style={styles.totalValue}>{`RD$ ${total.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}</Text>
               </View>
 
@@ -389,7 +472,7 @@ const CartScreen = ({ navigation }) => {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.protectionTitle}>Garantía y devolución de 30 días</Text>
                   <Text style={styles.protectionSub}>
-                    Si no te queda o no es lo que esperabas, lo cambias o devuelves gratis con Caribe Express o Vimenpaq.
+                    Si no te queda o no es lo que esperabas, lo cambias o devuelves gratis con recolección asignada automáticamente.
                   </Text>
                 </View>
               </View>
@@ -419,7 +502,9 @@ const CartScreen = ({ navigation }) => {
                 const recDisc = recOrig
                   ? Math.round(100 - (Number(rec.price || 0) * 100) / recOrig)
                   : 0;
-                const defaultSize = rec.dimensiones?.tallas?.[0] || 'M';
+                const recQuick = resolveQuickAdd(rec);
+                const recOut = recQuick.status === 'out_of_stock';
+                const recNeedsChoice = recQuick.status === 'needs_selection';
                 return (
                   <View key={rec.id} style={styles.recCard}>
                     <TouchableOpacity
@@ -466,14 +551,14 @@ const CartScreen = ({ navigation }) => {
                         ) : null}
                       </View>
                       <TouchableOpacity
-                        style={styles.recAddBtn}
+                        style={[styles.recAddBtn, recOut && styles.recAddBtnDisabled]}
                         activeOpacity={0.85}
-                        onPress={() => {
-                          addToCart(rec.id, defaultSize, 1);
-                          showToast('Añadido al carrito', 'cart');
-                        }}
+                        disabled={recOut}
+                        onPress={() => handleQuickAddRec(rec)}
                       >
-                        <Text style={styles.recAddText}>+ Agregar</Text>
+                        <Text style={[styles.recAddText, recOut && { color: colors.textMuted }]}>
+                          {recOut ? 'Agotado' : recNeedsChoice ? 'Elegir opciones' : '+ Agregar'}
+                        </Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -495,9 +580,9 @@ const CartScreen = ({ navigation }) => {
             <Text style={styles.footerSavings}>
               {`Ahorras RD$ ${totalSavings.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
             </Text>
-          ) : (
-            <Text style={styles.footerTaxInfo}>ITBIS incluido</Text>
-          )}
+          ) : shippingQuote.pendingAddress ? (
+            <Text style={styles.footerTaxInfo}>Envío según tu dirección</Text>
+          ) : null}
         </View>
 
         <TouchableOpacity
@@ -506,13 +591,44 @@ const CartScreen = ({ navigation }) => {
             (items.length === 0 || selectedItems.length === 0) && styles.checkoutDisabled,
           ]}
           activeOpacity={0.85}
-          onPress={() => navigation.navigate('Checkout')}
+          onPress={handleCheckout}
           disabled={items.length === 0 || selectedItems.length === 0}
         >
           <Text style={styles.checkoutLabel}>{`Continuar al pago (${selectedItems.length})`}</Text>
           <Ionicons name="arrow-forward" size={18} color="#fff" />
         </TouchableOpacity>
       </View>
+
+      {variantTarget ? (
+        <VariantModal
+          visible={!!variantTarget}
+          onClose={() => setVariantTarget(null)}
+          product={variantTarget.product}
+          actionType="cart"
+          initialColor={variantTarget.initialColor}
+          initialDimensions={variantTarget.initialDimensions}
+          onConfirm={({ color, dimensions, size, qty }) => {
+            const res = addToCart({
+              productId: variantTarget.product.id,
+              color,
+              dimensions,
+              size,
+              quantity: qty,
+            });
+            if (!res?.ok) {
+              showToast(
+                `Ya tienes el máximo disponible (${res?.maxAllowed ?? 0}) en tu carrito`,
+                'info'
+              );
+              return;
+            }
+            showToast(
+              res.capped ? `Añadimos ${res.addedQty} (máximo disponible)` : 'Añadido al carrito',
+              'cart'
+            );
+          }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 };
@@ -793,6 +909,11 @@ const getStyles = (colors) =>
       borderColor: colors.primaryEdge,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    recAddBtnDisabled: {
+      backgroundColor: colors.surfaceDim,
+      borderColor: colors.border,
+      opacity: 0.7,
     },
     recAddText: {
       color: colors.primaryDark,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   TextInput,
   StyleSheet,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,58 +14,51 @@ import { useTheme } from '../theme/ThemeProvider';
 import { radius } from '../theme/spacing';
 import { useStore } from '../store/useStore';
 import { useToast } from '../components/Toast';
+import { auth } from '../config/firebaseConfig';
+import { listAvailableCouponsApi, quoteOrderApi } from '../middleware/apiMiddleware';
 
-const INITIAL_COUPONS = [
-  {
-    id: 'c_schopy10',
-    code: 'SCHOPY10',
-    value: '10% OFF',
-    subtitle: 'Toda la tienda · Mín. RD$ 1,200',
-    cat: 'tienda',
-    expiring: false,
-    badge: 'Activo',
-    expiryText: 'Vence 30 dic',
-    icon: 'pricetag-outline',
-    tone: 'primary',
-    conditions: [
-      'Tope máximo de descuento: RD$ 800',
-      'Válido con Tarjeta, Toke y Azul del Popular',
-      'Acumulable con puntos Schopy Club',
-    ],
-  },
-  {
-    id: 'c_save10',
-    code: 'SAVE10',
-    value: '10% OFF',
-    subtitle: 'Bienvenida verificada · Sin tope en tienda',
-    cat: 'tienda',
-    expiring: true,
-    badge: 'Por vencer',
-    expiryText: 'Válido hoy hasta 11:59 PM',
-    icon: 'flash-outline',
-    tone: 'danger',
-    conditions: [
-      'Aplica en tu carrito de compras en RD$',
-      'Válido en artículos participantes de Schopy RD',
-    ],
-  },
-  {
-    id: 'c_envio250',
-    code: 'ENVIO250',
-    value: 'RD$ 250',
-    subtitle: 'Envío expreso Caribe Express o Vimenpaq',
-    cat: 'envio',
-    expiring: false,
-    badge: 'Club',
-    expiryText: 'Vence 15 ene',
-    icon: 'car-outline',
-    tone: 'neutral',
-    conditions: [
-      'Aplica en envíos el mismo día en Santo Domingo y Santiago',
-      'Sujeto a cobertura de courier local',
-    ],
-  },
-];
+const mapCouponToUiCard = (rule) => {
+  const value = rule.freeShipping
+    ? 'ENVÍO GRATIS'
+    : rule.percent > 0
+      ? `${Math.round(rule.percent * 100)}% OFF`
+      : `RD$ ${Number(rule.amount || 0).toLocaleString('en-US')}`;
+  const cat = rule.freeShipping ? 'envio' : rule.vendorId && rule.vendorId !== 'global' ? 'marca' : 'tienda';
+  const expiresMs = Number(rule.expiresAtMs || 0);
+  const now = Date.now();
+  const expiring = expiresMs > now && expiresMs - now <= 7 * 24 * 60 * 60 * 1000;
+  const conditions = [];
+  if (rule.minOrderAmount > 0) {
+    conditions.push(`Compra mínima: RD$ ${Number(rule.minOrderAmount).toLocaleString('en-US')}`);
+  }
+  if (rule.maxDiscountAmount > 0) {
+    conditions.push(`Tope máximo: RD$ ${Number(rule.maxDiscountAmount).toLocaleString('en-US')}`);
+  }
+  if (rule.excludedCategories?.length > 0) {
+    conditions.push(`Excluye: ${rule.excludedCategories.join(', ')}`);
+  }
+  if (conditions.length === 0) {
+    conditions.push('Válido en tu carrito de compras en RD$');
+  }
+
+  return {
+    id: rule.id || rule.code,
+    code: rule.code,
+    rule,
+    value,
+    subtitle:
+      rule.minOrderAmount > 0
+        ? `Mín. RD$ ${Number(rule.minOrderAmount).toLocaleString('en-US')}`
+        : 'Válido en artículos participantes',
+    cat,
+    expiring,
+    badge: expiring ? 'Por vencer' : 'Activo',
+    expiryText: rule.expiresAt ? `Vence ${rule.expiresAt}` : 'Vigente',
+    icon: rule.freeShipping ? 'car-outline' : 'pricetag-outline',
+    tone: expiring ? 'danger' : 'primary',
+    conditions,
+  };
+};
 
 const resolveTier = (points) => {
   if (points >= 5000) return 'Platino';
@@ -82,12 +76,33 @@ const CouponsScreen = ({ navigation }) => {
   const orders = useStore((s) => s.orders || []);
   const userPoints = useStore((s) => s.userPoints || 0);
   const applyDiscount = useStore((s) => s.applyDiscount);
+  const setCouponQuote = useStore((s) => s.setCouponQuote);
+  const getCartItems = useStore((s) => s.getCartItems);
 
-  const [coupons, setCoupons] = useState(INITIAL_COUPONS);
+  const [coupons, setCoupons] = useState([]);
+  const [loadingCoupons, setLoadingCoupons] = useState(true);
+  const [validatingCode, setValidatingCode] = useState(false);
   const [tab, setTab] = useState('disponibles');
   const [catFilter, setCatFilter] = useState('todos');
   const [codeInput, setCodeInput] = useState('');
   const [expandedIds, setExpandedIds] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    listAvailableCouponsApi()
+      .then((resp) => {
+        if (!cancelled && resp?.ok && Array.isArray(resp.coupons)) {
+          setCoupons(resp.coupons.map(mapCouponToUiCard).filter(Boolean));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingCoupons(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const tierName = resolveTier(Number(userPoints || 0));
 
@@ -134,50 +149,69 @@ const CouponsScreen = ({ navigation }) => {
 
   const handleUseInCart = useCallback(
     (code) => {
-      const res = applyDiscount?.(code);
+      const card = coupons.find((c) => c.code === code);
+      const res = applyDiscount?.(code, card?.rule || null);
       if (res?.ok) {
         showToast(`Cupón ${code} aplicado al carrito`, 'success');
       } else {
-        showToast(`Código ${code} listo para usar en carrito`, 'info');
+        setCouponQuote?.(code, card?.rule || null, 0);
+        showToast(res?.error || `Código ${code} listo para validar en checkout`, 'info');
       }
       navigation.navigate('Tabs', { screen: 'Cart' });
     },
-    [applyDiscount, navigation, showToast]
+    [coupons, applyDiscount, setCouponQuote, navigation, showToast]
   );
 
-  const handleRedeemCode = useCallback(() => {
+  const handleRedeemCode = useCallback(async () => {
     const clean = codeInput.trim().toUpperCase();
-    if (clean.length < 3) {
+    if (clean.length < 3 || validatingCode) {
       showToast('Ingresa un código válido', 'error');
       return;
     }
 
-    const exists = coupons.some((c) => c.code === clean);
-    if (!exists) {
-      const res = applyDiscount?.(clean);
-      const added = {
-        id: `c_${Date.now()}`,
-        code: clean,
-        value: res?.ok ? '10% OFF' : 'CUPÓN',
-        subtitle: res?.ok
-          ? 'Aplicado a tu carrito actual'
-          : 'Guardado para validar en checkout',
-        cat: 'tienda',
-        expiring: false,
-        badge: 'Nuevo',
-        expiryText: 'Vigente',
-        icon: 'pricetag-outline',
-        tone: 'primary',
-        conditions: [
-          'Se valida automáticamente al confirmar tu orden en RD$',
-        ],
-      };
-      setCoupons((prev) => [added, ...prev]);
+    setValidatingCode(true);
+    try {
+      const token = auth?.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null;
+      const cartItems = getCartItems?.() || [];
+      const resp = await quoteOrderApi(
+        {
+          items: cartItems.map((it) => ({
+            id: it.id,
+            price: it.price,
+            quantity: it.quantity,
+            vendorId: it.vendorId || null,
+            category: it.category || '',
+          })),
+          couponCode: clean,
+        },
+        token
+      );
+
+      if (!resp?.couponRule) {
+        showToast(resp?.couponError || 'El cupón no existe o está inactivo.', 'error');
+        return;
+      }
+
+      const card = mapCouponToUiCard(resp.couponRule);
+      setCoupons((prev) => {
+        const filtered = prev.filter((c) => c.code !== clean);
+        return [card, ...filtered];
+      });
+      if (resp.couponValid) {
+        setCouponQuote?.(resp.couponCode || clean, resp.couponRule, resp.discount || 0);
+        showToast(`Cupón ${clean} válido y guardado`, 'success');
+      } else {
+        setCouponQuote?.(clean, resp.couponRule, 0);
+        showToast(resp.couponError || `Cupón ${clean} guardado`, 'info');
+      }
+      setCodeInput('');
+      setTab('disponibles');
+    } catch {
+      showToast('No se pudo validar el código en el servidor.', 'error');
+    } finally {
+      setValidatingCode(false);
     }
-    setCodeInput('');
-    setTab('disponibles');
-    showToast(`Cupón ${clean} agregado`, 'success');
-  }, [codeInput, coupons, applyDiscount, showToast]);
+  }, [codeInput, validatingCode, getCartItems, setCouponQuote, showToast]);
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
@@ -259,8 +293,13 @@ const CouponsScreen = ({ navigation }) => {
             style={styles.redeemBtn}
             onPress={handleRedeemCode}
             activeOpacity={0.85}
+            disabled={validatingCode}
           >
-            <Text style={styles.redeemBtnText}>Canjear</Text>
+            {validatingCode ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Text style={styles.redeemBtnText}>Canjear</Text>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -369,6 +408,11 @@ const CouponsScreen = ({ navigation }) => {
               ))}
             </View>
           )
+        ) : loadingCoupons ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.emptySub}>Cargando cupones activos…</Text>
+          </View>
         ) : visibleAvailable.length === 0 ? (
           <View style={styles.emptyCard}>
             <View style={styles.emptyIconCircle}>

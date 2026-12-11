@@ -54,7 +54,6 @@ const LoginScreen = ({ navigation }) => {
 
   const login = useStore((s) => s.login);
   const loginWithGoogle = useStore((s) => s.loginWithGoogle);
-  const recordLoginFailure = useStore((s) => s.recordLoginFailure);
 
   useEffect(() => {
     return () => {
@@ -126,7 +125,6 @@ const LoginScreen = ({ navigation }) => {
     try {
       const result = await login(email, password);
       if (!result.ok) {
-        recordLoginFailure();
         setFormError(result.error || 'No se pudo iniciar sesión.');
         return;
       }

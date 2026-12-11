@@ -20,6 +20,7 @@ import { useStore } from '../store/useStore';
 import { useToast } from '../components/Toast';
 import DataPrivacySheet from '../components/DataPrivacySheet';
 import CookiesPrivacySheet from '../components/CookiesPrivacySheet';
+import { getAppPrivacyService } from '../adapters/firebasePrivacyAdapter';
 
 const PAYMENT_STORAGE_KEY = 'schopy_payment_methods_v1';
 
@@ -130,11 +131,7 @@ const ConfigScreen = ({ navigation }) => {
   const exportMyData = useStore((s) => s.exportMyData);
   const setNotificationPref = useStore((s) => s.setNotificationPref);
   const setSecurityPref = useStore((s) => s.setSecurityPref);
-  const acceptAllCookies = useStore((s) => s.acceptAllCookies);
-  const rejectOptionalCookies = useStore((s) => s.rejectOptionalCookies);
   const clearCache = useStore((s) => s.clearCache);
-  const subscribeAddresses = useStore((s) => s.subscribeAddresses);
-  const unsubscribeAddresses = useStore((s) => s.unsubscribeAddresses);
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
@@ -161,14 +158,12 @@ const ConfigScreen = ({ navigation }) => {
   }, []);
 
   useEffect(() => {
-    subscribeAddresses();
     loadPaymentSummary();
     const unsubFocus = navigation.addListener?.('focus', loadPaymentSummary);
     return () => {
-      unsubscribeAddresses();
       unsubFocus?.();
     };
-  }, [subscribeAddresses, unsubscribeAddresses, loadPaymentSummary, navigation]);
+  }, [loadPaymentSummary, navigation]);
 
   const displayName = user?.displayName || user?.name || 'Tu perfil';
   const avatarUri = user?.photoURL || user?.picture || null;
@@ -382,7 +377,7 @@ const ConfigScreen = ({ navigation }) => {
           {notifOpen && (
             <View style={styles.drawerWrap}>
               <View style={styles.switchRow}>
-                <Text style={styles.switchLabel}>Alertas de envíos (Caribe Express)</Text>
+                <Text style={styles.switchLabel}>Alertas de envíos y entregas</Text>
                 <Switch
                   value={!!notifications?.orders}
                   onValueChange={(v) => setNotificationPref('orders', v)}
@@ -453,7 +448,11 @@ const ConfigScreen = ({ navigation }) => {
               </TouchableOpacity>
               <Switch
                 value={!!trackingConsent?.analytics}
-                onValueChange={(v) => (v ? acceptAllCookies() : rejectOptionalCookies())}
+                onValueChange={(v) =>
+                  v
+                    ? getAppPrivacyService().acceptAllCookies()
+                    : getAppPrivacyService().rejectOptionalCookies()
+                }
                 trackColor={{ false: colors.borderStrong, true: colors.primary }}
                 thumbColor="#FFFFFF"
               />

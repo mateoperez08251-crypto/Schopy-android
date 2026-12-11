@@ -70,6 +70,31 @@ service cloud.firestore {
       return !(cur in ['delivered', 'cancelled', 'refunded']);
     }
 
+    function isValidCourierOrderUpdate(curData, nextData) {
+      return isAuth()
+        && request.auth.token.email_verified == true
+        && curData.courierId == request.auth.uid
+        && isModifiableOrderState(curData.status)
+        && isValidCourierOrderStatus(nextData.status)
+        && nextData.diff(curData).affectedKeys().hasOnly([
+          'status',
+          'driverLocation',
+          'updatedAt',
+          'deliveredAt',
+          'deliveryProofUrl',
+          'deliveryFailureReason',
+          'deliveryFailedAt'
+        ])
+        && (!('deliveryProofUrl' in nextData)
+            || nextData.deliveryProofUrl == null
+            || (validStr(nextData.deliveryProofUrl, 1000) && (nextData.deliveryProofUrl.matches('^https://.*') || nextData.deliveryProofUrl.matches('^http://(127\\.0\\.0\\.1|localhost|10\\.0\\.2\\.2):9199/.*'))))
+        && (!('deliveryFailureReason' in nextData)
+            || nextData.deliveryFailureReason == null
+            || validStr(nextData.deliveryFailureReason, 300))
+        && (nextData.status != 'delivery_failed'
+            || (validStr(nextData.deliveryFailureReason, 300) && nextData.deliveryFailureReason.size() >= 3));
+    }
+
     // ─── PRODUCTOS ──────────────────────────────────────────────────────────
     // Lectura pública solo de productos publicados. Borradores, pausados y
     // rechazados quedan visibles únicamente para su vendor dueño, soporte o un admin.
@@ -160,12 +185,7 @@ service cloud.firestore {
                         && isModifiableOrderState(resource.data.status)
                         && isValidVendorOrderStatus(request.resource.data.status)
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
-                    || (isAuth()
-                        && request.auth.token.email_verified == true
-                        && resource.data.courierId == request.auth.uid
-                        && isModifiableOrderState(resource.data.status)
-                        && isValidCourierOrderStatus(request.resource.data.status)
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'driverLocation', 'updatedAt']));
+                    || isValidCourierOrderUpdate(resource.data, request.resource.data);
       allow delete: if isAdmin();
     }
 
@@ -183,12 +203,7 @@ service cloud.firestore {
                         && isModifiableOrderState(resource.data.status)
                         && isValidVendorOrderStatus(request.resource.data.status)
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
-                    || (isAuth()
-                        && request.auth.token.email_verified == true
-                        && resource.data.courierId == request.auth.uid
-                        && isModifiableOrderState(resource.data.status)
-                        && isValidCourierOrderStatus(request.resource.data.status)
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'driverLocation', 'updatedAt']));
+                    || isValidCourierOrderUpdate(resource.data, request.resource.data);
       allow delete: if isAdmin();
     }
 
@@ -504,12 +519,17 @@ service cloud.firestore {
                     || isSupport()
                     || (isAuth() && resource.data.customerId == request.auth.uid)
                     || (isVerified() && request.auth.token.role == 'vendor' && resource.data.vendorId == request.auth.token.vendorId);
-      allow create: if isVerified() && request.resource.data.customerId == request.auth.uid;
+      allow create: if false;
       allow update: if isAdmin() || isSupport();
       allow delete: if isAdmin();
     }
 
     match /shipping_zones/{zoneId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /shipping_companies/{companyId} {
       allow read: if true;
       allow write: if isAdmin();
     }

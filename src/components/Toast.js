@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect, createContext, useContext } from 'react';
+import React, { useState, useCallback, useRef, useEffect, createContext, useContext, useMemo } from 'react';
 import { View, Text, Animated, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,15 +20,18 @@ export const ToastProvider = ({ children }) => {
     colors: colors
   } = useTheme();
 
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
-  const COLORS = {
-    success: { bg: colors.successSoft, text: colors.success, icon: colors.success },
-    error: { bg: colors.dangerSoft, text: colors.dangerStrong, icon: colors.dangerStrong },
-    info: { bg: colors.primarySoft, text: colors.primary, icon: colors.primary },
-    cart: { bg: colors.primarySoft, text: colors.primary, icon: colors.primary },
-    heart: { bg: colors.dangerSoft, text: colors.dangerStrong, icon: colors.dangerStrong },
-  };
+  const paletteMap = useMemo(
+    () => ({
+      success: { bg: colors.successSoft, text: colors.success, icon: colors.success },
+      error: { bg: colors.dangerSoft, text: colors.dangerStrong, icon: colors.dangerStrong },
+      info: { bg: colors.primarySoft, text: colors.primary, icon: colors.primary },
+      cart: { bg: colors.primarySoft, text: colors.primary, icon: colors.primary },
+      heart: { bg: colors.dangerSoft, text: colors.dangerStrong, icon: colors.dangerStrong },
+    }),
+    [colors]
+  );
 
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState(null);
@@ -59,7 +62,7 @@ export const ToastProvider = ({ children }) => {
     };
   }, []);
 
-  const theme = toast ? (COLORS[toast.type] || COLORS.info) : COLORS.info;
+  const theme = toast ? (paletteMap[toast.type] || paletteMap.info) : paletteMap.info;
   const icon = toast ? (ICONS[toast.type] || ICONS.info) : ICONS.info;
 
   return (

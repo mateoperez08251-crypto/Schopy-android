@@ -47,13 +47,6 @@ const AddressesScreen = ({ navigation }) => {
   const addAddress = useStore((s) => s.addAddress);
   const updateAddressItem = useStore((s) => s.updateAddressItem);
   const removeAddress = useStore((s) => s.removeAddress);
-  const subscribeAddresses = useStore((s) => s.subscribeAddresses);
-  const unsubscribeAddresses = useStore((s) => s.unsubscribeAddresses);
-
-  useEffect(() => {
-    subscribeAddresses();
-    return () => unsubscribeAddresses();
-  }, [subscribeAddresses, unsubscribeAddresses]);
 
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
@@ -113,9 +106,9 @@ const AddressesScreen = ({ navigation }) => {
 
       const coords = location
         ? {
-            latitude: location.coords.latitude,
-            longitude: location.coords.longitude,
-          }
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude,
+        }
         : { latitude: 19.4588, longitude: -70.6626 };
 
       mapCoordsRef.current = coords;
@@ -148,7 +141,7 @@ const AddressesScreen = ({ navigation }) => {
           mapCoordsRef.current = { latitude: lat, longitude: lng };
         }
       }
-    } catch {}
+    } catch { }
   };
 
   const handleConfirmMapLocation = async () => {
@@ -216,7 +209,7 @@ const AddressesScreen = ({ navigation }) => {
         `);
         mapCoordsRef.current = { latitude: safeLat, longitude: safeLng };
       }
-    } catch {}
+    } catch { }
   };
 
   const handleSelectProvincia = (prov) => {

@@ -3,8 +3,9 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from "../theme/ThemeProvider";
 import { useStore } from '../store/useStore';
+import { projectOrderLifecycle } from '../domain/orderLifecycle';
 
-const STEPS = ['confirmed', 'packed', 'shipping', 'delivered'];
+const STEPS = ['received', 'processing', 'in_transit', 'delivered'];
 
 const ActiveOrderBanner = ({ onPress }) => {
   const {
@@ -14,17 +15,20 @@ const ActiveOrderBanner = ({ onPress }) => {
   const styles = getStyles(colors);
 
   const orders = useStore((s) => s.orders);
-  const order = (orders || []).find(o => !['delivered', 'cancelled', 'refunded'].includes(o.status));
-  if (!order) return null;
-  const idx = STEPS.indexOf(order.status || 'pending');
+  const active = (orders || [])
+    .map((o) => ({ order: o, projection: projectOrderLifecycle(o) }))
+    .find((entry) => entry.projection.isActive);
+  if (!active) return null;
+  const { order, projection } = active;
+  const idx = projection.stepIndex ?? 0;
   return (
     <TouchableOpacity style={styles.wrap} onPress={() => onPress(order)} activeOpacity={0.9}>
       <View style={styles.iconBox}>
         <Ionicons name="car-outline" size={20} color="#fff" />
       </View>
       <View style={styles.info}>
-        <Text style={styles.title}>Pedido #{order.orderNumber || order.id} en camino</Text>
-        <Text style={styles.eta}>Llegada aprox. · {order.eta || order.date || 'Próximos días'}</Text>
+        <Text style={styles.title} numberOfLines={1}>{projection.bannerTitle}</Text>
+        <Text style={styles.eta} numberOfLines={1}>{projection.etaLabel}</Text>
         <View style={styles.steps}>
           {STEPS.map((s, i) => {
             return (

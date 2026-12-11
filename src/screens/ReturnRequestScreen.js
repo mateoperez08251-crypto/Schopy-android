@@ -9,6 +9,7 @@ import {
   Image,
   Alert,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +21,8 @@ import { useToast } from '../components/Toast';
 import { validateMediaAsset } from '../utils/validators';
 import { sanitize, logSecurityEvent, SecurityEventType } from '../middleware/security';
 import { sanitizeRouteId, sanitizeRouteText } from '../utils/safeLinking';
+import { projectOrderLifecycle } from '../domain/orderLifecycle';
+import { getAppAfterSalesService } from '../adapters/firebaseAfterSalesAdapter';
 
 const QUICK_REASONS = [
   'Producto dañado',
@@ -49,14 +52,24 @@ const ReturnRequestScreen = ({ navigation, route }) => {
 
   const activeOrder = useMemo(() => {
     if (rawParamOrder) {
+      const targetId = sanitizeRouteId(rawParamOrder.id) || rawParamOrder.id;
+      const live = targetId
+        ? orders.find((o) => String(o.id) === String(targetId))
+        : null;
+      const base = live || rawParamOrder;
       return {
-        ...rawParamOrder,
-        id: sanitizeRouteId(rawParamOrder.id) || rawParamOrder.id,
-        title: sanitizeRouteText(rawParamOrder.title, 120),
+        ...base,
+        id: sanitizeRouteId(base.id) || base.id,
+        title: sanitizeRouteText(base.title, 120),
       };
     }
-    return orders[0] || null;
+    return orders.find((o) => projectOrderLifecycle(o).canReturn) || orders[0] || null;
   }, [rawParamOrder, orders]);
+
+  const lifecycle = useMemo(
+    () => projectOrderLifecycle(activeOrder || {}),
+    [activeOrder]
+  );
 
   const items = useMemo(() => {
     if (Array.isArray(activeOrder?.items) && activeOrder.items.length > 0) {
@@ -77,36 +90,45 @@ const ReturnRequestScreen = ({ navigation, route }) => {
   }, [activeOrder]);
 
   const [viewMode, setViewMode] = useState('form'); // 'form' | 'success' | 'canceled'
-  const [selectedIds, setSelectedIds] = useState(() =>
-    items[0]?.id != null ? { [String(items[0].id)]: true } : {}
-  );
+  const [selectedIds, setSelectedIds] = useState(() => {
+    const firstKey = String(items[0]?.id || items[0]?.productId || '');
+    return firstKey ? { [firstKey]: true } : {};
+  });
   const [selectedChip, setSelectedChip] = useState('');
   const [description, setDescription] = useState('');
   const [hasOriginalPack, setHasOriginalPack] = useState(true);
   const [hasTags, setHasTags] = useState(true);
   const [mediaFiles, setMediaFiles] = useState([]); // { id, uri, kind: 'image' | 'video' }
-  const [refundMethod, setRefundMethod] = useState('wallet'); // 'wallet' | 'toke_azul'
+  const [refundMethod, setRefundMethod] = useState('original_payment'); // 'original_payment' | 'store_credit'
   const [pickupMethod, setPickupMethod] = useState('pickup'); // 'pickup' | 'branch'
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [returnRef, setReturnRef] = useState('');
+  const [submittedRefund, setSubmittedRefund] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (items.length > 0 && Object.keys(selectedIds).length === 0) {
-      setSelectedIds({ [String(items[0].id)]: true });
+    const firstKey = String(items[0]?.id || items[0]?.productId || '');
+    if (firstKey && Object.keys(selectedIds).length === 0) {
+      setSelectedIds({ [firstKey]: true });
     }
   }, [items, selectedIds]);
 
-  const shortOrderId = String(activeOrder?.id || 'SCH').slice(0, 8).toUpperCase();
+  const shortOrderId = lifecycle.shortId;
 
   const selectedCount = useMemo(
-    () => items.filter((it) => selectedIds[String(it.id)]).length,
+    () =>
+      items.filter((it) => {
+        const key = String(it?.id || it?.productId || '');
+        return key && selectedIds[key];
+      }).length,
     [items, selectedIds]
   );
 
   const estimatedRefund = useMemo(() => {
     if (items.length === 0) return Number(activeOrder?.total || 0);
     return items.reduce((sum, it) => {
-      if (!selectedIds[String(it.id)]) return sum;
+      const key = String(it?.id || it?.productId || '');
+      if (!key || !selectedIds[key]) return sum;
       const unit = Number(it.price || 0);
       const qty = Number(it.quantity || it.qty || 1);
       return sum + unit * qty;
@@ -168,7 +190,12 @@ const ReturnRequestScreen = ({ navigation, route }) => {
     setMediaFiles((prev) => prev.filter((m) => m.id !== id));
   }, []);
 
-  const handleSubmit = useCallback(() => {
+  const handleSubmit = useCallback(async () => {
+    if (submitting) return;
+    if (!activeOrder?.id || !lifecycle.canReturn) {
+      showToast('Este pedido no está disponible para devolución', 'error');
+      return;
+    }
     if (items.length > 0 && selectedCount === 0) {
       showToast('Selecciona al menos un producto', 'error');
       return;
@@ -178,10 +205,62 @@ const ReturnRequestScreen = ({ navigation, route }) => {
       showToast('Selecciona un motivo o describe el problema', 'error');
       return;
     }
-    const codeSuffix = String(Date.now()).slice(-5);
-    setReturnRef(`DEV-${codeSuffix}`);
-    setViewMode('success');
-  }, [items.length, selectedCount, description, selectedChip, showToast]);
+
+    const selectedItems = items
+      .filter((it) => {
+        const key = String(it?.id || it?.productId || '');
+        return key && selectedIds[key];
+      })
+      .map((it) => ({
+        id: String(it.id || it.productId || ''),
+        productId: String(it.productId || it.id || ''),
+        quantity: Number(it.quantity || it.qty || 1),
+      }));
+
+    setSubmitting(true);
+    try {
+      const result = await getAppAfterSalesService().submitReturn({
+        order: activeOrder,
+        selectedItems,
+        reason: selectedChip || cleanDesc,
+        description: cleanDesc,
+        hasOriginalPack,
+        hasTags,
+        refundMethod,
+        pickupMethod,
+        mediaFiles,
+      });
+
+      if (!result?.ok) {
+        showToast(result?.error || 'No se pudo enviar tu solicitud de devolución', 'error');
+        return;
+      }
+
+      setReturnRef(result.returnId || '');
+      if (result.estimatedRefund != null) {
+        setSubmittedRefund(result.estimatedRefund);
+      }
+      setViewMode('success');
+      showToast('Devolución registrada correctamente', 'success');
+    } finally {
+      setSubmitting(false);
+    }
+  }, [
+    submitting,
+    activeOrder,
+    lifecycle.canReturn,
+    items,
+    selectedCount,
+    selectedIds,
+    description,
+    selectedChip,
+    hasOriginalPack,
+    hasTags,
+    refundMethod,
+    pickupMethod,
+    mediaFiles,
+    showToast,
+  ]);
 
   const handleConfirmCancelAll = useCallback(() => {
     setCancelModalVisible(false);
@@ -213,7 +292,7 @@ const ReturnRequestScreen = ({ navigation, route }) => {
               Solicitar devolución
             </Text>
             <Text style={styles.headerSub} numberOfLines={1}>
-              Garantía Schopy · 30 días sin costo
+              {`Garantía Schopy · ${lifecycle.returnWindowDays} días sin costo`}
             </Text>
           </View>
         </View>
@@ -231,14 +310,16 @@ const ReturnRequestScreen = ({ navigation, route }) => {
               <Ionicons name="checkmark-circle" size={32} color={colors.success} />
             </View>
             <Text style={styles.stateTitle}>
-              {`Devolución registrada #${returnRef}`}
+              {returnRef ? `Devolución registrada #${returnRef}` : 'Devolución registrada'}
             </Text>
             <Text style={styles.stateBody}>
-              Recibimos tu descripción y evidencia. Te enviaremos la guía de recolección por Caribe Express sin costo.
+              Recibimos tu descripción y evidencia. Te enviaremos la confirmación y guía de recolección cuando sea revisada.
             </Text>
             <View style={styles.refundSummaryRow}>
               <Text style={styles.refundSummaryKey}>Reembolso estimado</Text>
-              <Text style={styles.refundSummaryVal}>{fmtRD(estimatedRefund)}</Text>
+              <Text style={styles.refundSummaryVal}>
+                {fmtRD(submittedRefund ?? estimatedRefund)}
+              </Text>
             </View>
             <TouchableOpacity
               style={styles.statePrimaryBtn}
@@ -277,6 +358,39 @@ const ReturnRequestScreen = ({ navigation, route }) => {
             </View>
           </View>
         </ScrollView>
+      ) : !activeOrder || !lifecycle.canReturn ? (
+        <ScrollView contentContainerStyle={styles.stateContainer}>
+          <View style={styles.stateCard}>
+            <View style={styles.cancelCircle}>
+              <Ionicons name="information-circle-outline" size={30} color={colors.textMuted} />
+            </View>
+            <Text style={styles.stateTitle}>
+              {!activeOrder
+                ? 'Sin pedido seleccionado'
+                : lifecycle.hasOpenReturn
+                ? lifecycle.postSaleBadge || 'Devolución ya registrada'
+                : 'Pedido no elegible para devolución'}
+            </Text>
+            <Text style={styles.stateBody}>
+              {!activeOrder
+                ? 'Selecciona un pedido entregado desde Mis pedidos para iniciar una devolución.'
+                : lifecycle.hasOpenReturn
+                ? 'Ya existe una solicitud de devolución activa para este pedido.'
+                : !lifecycle.isDelivered
+                ? `Solo los pedidos entregados pueden solicitar devolución (estado actual: ${lifecycle.statusLabel}).`
+                : !lifecycle.withinReturnWindow
+                ? `El plazo de ${lifecycle.returnWindowDays} días desde la entrega ya expiró para este pedido.`
+                : 'Este pedido ya fue reembolsado.'}
+            </Text>
+            <TouchableOpacity
+              style={styles.statePrimaryBtn}
+              onPress={() => navigation.navigate('Tabs', { screen: 'Orders' })}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.statePrimaryText}>Ver en Mis pedidos</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       ) : (
         <>
           <ScrollView
@@ -309,8 +423,8 @@ const ReturnRequestScreen = ({ navigation, route }) => {
                 </Text>
               ) : (
                 items.map((it) => {
-                  const key = String(it.id);
-                  const checked = Boolean(selectedIds[key]);
+                  const key = String(it?.id || it?.productId || '');
+                  const checked = Boolean(key && selectedIds[key]);
                   const imgUri = it.image || it.imageUrl;
                   const meta = [
                     it.store || it.vendorName,
@@ -322,9 +436,9 @@ const ReturnRequestScreen = ({ navigation, route }) => {
 
                   return (
                     <TouchableOpacity
-                      key={key}
+                      key={key || String(it.name || it.title)}
                       style={[styles.itemSelectRow, checked && styles.itemSelectRowActive]}
-                      onPress={() => toggleItemSelection(it.id)}
+                      onPress={() => key && toggleItemSelection(key)}
                       activeOpacity={0.85}
                     >
                       <Ionicons
@@ -509,25 +623,27 @@ const ReturnRequestScreen = ({ navigation, route }) => {
               <TouchableOpacity
                 style={[
                   styles.radioRow,
-                  refundMethod === 'wallet' && styles.radioRowActive,
+                  refundMethod === 'original_payment' && styles.radioRowActive,
                 ]}
-                onPress={() => setRefundMethod('wallet')}
+                onPress={() => setRefundMethod('original_payment')}
                 activeOpacity={0.85}
+                disabled={submitting}
               >
                 <Ionicons
-                  name={refundMethod === 'wallet' ? 'radio-button-on' : 'radio-button-off'}
+                  name={
+                    refundMethod === 'original_payment'
+                      ? 'radio-button-on'
+                      : 'radio-button-off'
+                  }
                   size={20}
-                  color={refundMethod === 'wallet' ? colors.primary : colors.textMuted}
+                  color={
+                    refundMethod === 'original_payment' ? colors.primary : colors.textMuted
+                  }
                 />
                 <View style={styles.radioInfo}>
-                  <View style={styles.radioTop}>
-                    <Text style={styles.radioTitle}>Saldo Schopy</Text>
-                    <View style={styles.bonusPill}>
-                      <Text style={styles.bonusPillText}>+RD$ 100 bono</Text>
-                    </View>
-                  </View>
+                  <Text style={styles.radioTitle}>Método de pago original</Text>
                   <Text style={styles.radioSub}>
-                    Acreditación inmediata al entregar el paquete.
+                    Reembolso al método utilizado en tu compra al confirmar recepción.
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -535,22 +651,27 @@ const ReturnRequestScreen = ({ navigation, route }) => {
               <TouchableOpacity
                 style={[
                   styles.radioRow,
-                  refundMethod === 'toke_azul' && styles.radioRowActive,
+                  refundMethod === 'store_credit' && styles.radioRowActive,
                 ]}
-                onPress={() => setRefundMethod('toke_azul')}
+                onPress={() => setRefundMethod('store_credit')}
                 activeOpacity={0.85}
+                disabled={submitting}
               >
                 <Ionicons
                   name={
-                    refundMethod === 'toke_azul' ? 'radio-button-on' : 'radio-button-off'
+                    refundMethod === 'store_credit'
+                      ? 'radio-button-on'
+                      : 'radio-button-off'
                   }
                   size={20}
-                  color={refundMethod === 'toke_azul' ? colors.primary : colors.textMuted}
+                  color={
+                    refundMethod === 'store_credit' ? colors.primary : colors.textMuted
+                  }
                 />
                 <View style={styles.radioInfo}>
-                  <Text style={styles.radioTitle}>Pago con Toke o Azul del Popular</Text>
+                  <Text style={styles.radioTitle}>Crédito en tienda Schopy</Text>
                   <Text style={styles.radioSub}>
-                    Reembolso a tu método original en 24-48h hábiles.
+                    Saldo disponible en tu cuenta al validar la devolución.
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -572,7 +693,7 @@ const ReturnRequestScreen = ({ navigation, route }) => {
                     color={pickupMethod === 'pickup' ? colors.primary : colors.textMuted}
                   />
                   <View style={styles.radioInfo}>
-                    <Text style={styles.radioTitle}>Recogida Caribe Express</Text>
+                    <Text style={styles.radioTitle}>Recogida a domicilio</Text>
                     <Text style={styles.radioSub}>Coordinación a domicilio en RD</Text>
                   </View>
                   <Text style={styles.freeTag}>Gratis</Text>
@@ -593,7 +714,7 @@ const ReturnRequestScreen = ({ navigation, route }) => {
                   />
                   <View style={styles.radioInfo}>
                     <Text style={styles.radioTitle}>
-                      Sucursal Caribe Express / Punto Schopy
+                      Sucursal asignada / Punto Schopy
                     </Text>
                     <Text style={styles.radioSub}>Lleva el paquete con tu código QR</Text>
                   </View>
@@ -620,16 +741,22 @@ const ReturnRequestScreen = ({ navigation, route }) => {
                 style={styles.cancelFooterBtn}
                 onPress={() => setCancelModalVisible(true)}
                 activeOpacity={0.8}
+                disabled={submitting}
               >
                 <Text style={styles.cancelFooterText}>Cancelar</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.submitFooterBtn}
+                style={[styles.submitFooterBtn, submitting && { opacity: 0.65 }]}
                 onPress={handleSubmit}
                 activeOpacity={0.85}
+                disabled={submitting}
               >
-                <Text style={styles.submitFooterText}>Enviar solicitud</Text>
+                {submitting ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.submitFooterText}>Enviar solicitud</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>

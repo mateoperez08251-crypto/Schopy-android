@@ -14,6 +14,10 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { escapeHtml } from '../utils/validators';
 import { useTheme } from '../theme/ThemeProvider';
+import {
+  computeFiscalDocument,
+  validateDominicanTaxId,
+} from '../domain/orderPricing';
 
 const PAYMENT_LABELS = {
   card: 'Tarjeta de Crédito / Débito',
@@ -47,18 +51,6 @@ const formatDRDate = (dateVal) => {
     month: 'short',
     day: 'numeric',
   }).format(d);
-};
-
-const deriveNcfSuffix = (orderId) => {
-  const str = String(orderId || '');
-  const digits = str.replace(/[^0-9]/g, '');
-  if (digits.length > 0) return digits.slice(-8).padStart(8, '0');
-  if (!str) return '00000001';
-  let hash = 0;
-  for (let i = 0; i < str.length; i += 1) {
-    hash = (hash * 31 + str.charCodeAt(i)) % 100000000;
-  }
-  return String(hash || 1).padStart(8, '0');
 };
 
 /* ════════════════════════════════════════════
@@ -100,53 +92,43 @@ const InvoiceModal = ({ visible, onClose, order }) => {
     }, 2200);
   };
 
-  const shortId = String(order.id || '0000').slice(0, 8).toUpperCase();
-  const ncfSuffix = deriveNcfSuffix(order.id);
-  const baseNcf = order.ncf ? String(order.ncf) : `B02${ncfSuffix}`;
-  const ncfNumberTail = baseNcf.replace(/^[A-Z]\d{2}/i, '').slice(-8).padStart(8, '0') || ncfSuffix;
-  const effectiveNcf = b01Saved ? `B01${ncfNumberTail}` : baseNcf;
+  const fiscalDoc = computeFiscalDocument(order, {
+    isB01: b01Saved,
+    buyerTaxId: cleanRnc,
+  });
+
+  const shortId = fiscalDoc.shortId;
+  const effectiveNcf = fiscalDoc.ncf;
 
   const date = order.date ? formatDRDate(order.date) : formatDRDate(new Date());
   const items = Array.isArray(order.items) && order.items.length > 0 ? order.items : [];
-  const itemsGross = items.reduce(
-    (acc, it) => acc + parseNum(it.price) * parseNum(it.quantity ?? it.qty ?? 1),
-    0
-  );
-  const shippingVal = parseNum(order.shippingCost ?? order.shippingFee ?? 0);
-  const discountVal = parseNum(order.discount ?? 0);
-  const totalPaid =
-    order.total != null
-      ? parseNum(order.total)
-      : order.amount != null
-        ? parseNum(order.amount)
-        : Math.max(0, itemsGross - discountVal + shippingVal);
-  const taxableGross = Math.max(0, totalPaid - shippingVal);
-  const subtotalGravado = +(taxableGross / 1.18).toFixed(2);
-  const itbis18 = +(taxableGross - subtotalGravado).toFixed(2);
-
-  const statusLower = String(order.status || '').toLowerCase();
-  const isPaid =
-    order.paymentStatus === 'paid' ||
-    ['delivered', 'entregado', 'completed', 'completado'].includes(statusLower);
+  const subtotalVal = fiscalDoc.subtotal;
+  const shippingVal = fiscalDoc.shippingCost;
+  const discountVal = fiscalDoc.discount;
+  const taxesVal = fiscalDoc.taxes;
+  const totalPaid = fiscalDoc.total;
+  const isPaid = fiscalDoc.isPaid;
 
   const storeName = order.store || 'Marketplace de Schopy';
-  const carrierName = order.carrier || 'Caribe Express';
+  const carrierName = fiscalDoc.carrierName;
   const shippingObj = order.shipping || {};
   const customerName =
     order.customerName || shippingObj.recipient || shippingObj.fullName || 'Consumidor Final';
-  const billedToLabel = b01Saved ? `RNC ${cleanRnc}` : customerName;
+  const billedToLabel = b01Saved ? `RNC/Cédula ${cleanRnc}` : customerName;
 
-  const rawPayMethod = order.paymentMethod || '';
+  const rawPayMethod = fiscalDoc.payMethod;
   const payMethodLabel =
     PAYMENT_LABELS[String(rawPayMethod).toLowerCase()] || rawPayMethod || 'No especificado';
 
   const handleApplyB01 = () => {
-    const digits = rncInput.replace(/\D/g, '');
-    if (digits.length !== 9 && digits.length !== 11) {
-      showToast('Escribe un RNC (9 dígitos) o Cédula (11 dígitos) válido');
+    const check = validateDominicanTaxId(rncInput);
+    if (!check.valid || !check.checksumVerified) {
+      showToast(
+        'Ingresa un RNC (9 dígitos) o Cédula (11 dígitos) válido con dígito verificador DGII'
+      );
       return;
     }
-    setCleanRnc(digits);
+    setCleanRnc(check.digits);
     setB01Saved(true);
     setB01Open(false);
     showToast('Comprobante actualizado a Crédito Fiscal (B01)');
@@ -229,7 +211,7 @@ const InvoiceModal = ({ visible, onClose, order }) => {
             <div class="issuer">
               <div>
                 <div style="font-size:15px;font-weight:800;color:#262629">Schopy Marketplace RD</div>
-                <div style="font-size:11px;color:#6E6E76">RNC 1-32-48910-5 · Santo Domingo · ${safeStore}</div>
+                <div style="font-size:11px;color:#6E6E76">Santo Domingo, RD · ${safeStore}</div>
               </div>
               <span class="ncf-pill">${ncfLabel}</span>
             </div>
@@ -247,8 +229,8 @@ const InvoiceModal = ({ visible, onClose, order }) => {
             </table>
 
             <div class="totals">
-              <div class="total-row"><span>Subtotal gravado</span><span>${escapeHtml(fmt(subtotalGravado))}</span></div>
-              <div class="total-row"><span>ITBIS (18% incluido)</span><span>${escapeHtml(fmt(itbis18))}</span></div>
+              <div class="total-row"><span>Subtotal artículos</span><span>${escapeHtml(fmt(subtotalVal))}</span></div>
+              ${taxesVal > 0 ? `<div class="total-row"><span>Impuestos</span><span>${escapeHtml(fmt(taxesVal))}</span></div>` : ''}
               ${discountRowHtml}
               <div class="total-row"><span>Envío (${safeCarrier})</span><span style="color:#2A7B56">${shippingVal === 0 ? 'Gratis' : escapeHtml(fmt(shippingVal))}</span></div>
               <div class="grand"><span style="color:#262629">${isPaid ? 'Total pagado' : 'Total del pedido'}</span><span>${escapeHtml(fmt(totalPaid))}</span></div>
@@ -408,16 +390,18 @@ const InvoiceModal = ({ visible, onClose, order }) => {
                 )}
               </View>
 
-              {/* TAX & TOTAL BREAKDOWN */}
+              {/* TOTAL BREAKDOWN */}
               <View style={s.totalsSection}>
                 <View style={s.totalRow}>
-                  <Text style={s.totalKey}>Subtotal gravado</Text>
-                  <Text style={s.totalVal}>{fmt(subtotalGravado)}</Text>
+                  <Text style={s.totalKey}>Subtotal artículos</Text>
+                  <Text style={s.totalVal}>{fmt(subtotalVal)}</Text>
                 </View>
-                <View style={s.totalRow}>
-                  <Text style={s.totalKey}>ITBIS (18% incluido)</Text>
-                  <Text style={s.totalVal}>{fmt(itbis18)}</Text>
-                </View>
+                {taxesVal > 0 && (
+                  <View style={s.totalRow}>
+                    <Text style={s.totalKey}>Impuestos</Text>
+                    <Text style={s.totalVal}>{fmt(taxesVal)}</Text>
+                  </View>
+                )}
                 {discountVal > 0 && (
                   <View style={s.totalRow}>
                     <Text style={s.totalKey}>Descuento aplicado</Text>

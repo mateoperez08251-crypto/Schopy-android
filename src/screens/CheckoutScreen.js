@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useRef } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,8 +9,9 @@ import {
   StyleSheet,
   Animated,
   ActivityIndicator,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
 import { useTheme } from '../theme/ThemeProvider';
@@ -19,14 +20,12 @@ import PaymentMethodSelector from '../components/checkout/PaymentMethodSelector'
 import PriceSummary from '../components/checkout/PriceSummary';
 import AddressHeader from '../components/checkout/AddressHeader';
 import { detectarProvincia, provinciaNombre } from '../constants/provincias';
-import { FREE_SHIPPING_THRESHOLD, SHIPPING_COST, TAX_RATE } from '../config/constants';
+import { db, auth } from '../config/firebaseConfig';
+import { quoteOrderApi } from '../middleware/apiMiddleware';
+import { computeOrderQuote, loadClientShippingConfig } from '../domain/orderPricing';
+import { enrichCartLines } from '../domain/productVariants';
 
-const COURIERS = [
-  { id: 'caribe_express', name: 'Caribe Express', eta: '24-48h', extraCost: 0 },
-  { id: 'vimenpaq_hoy', name: 'Vimenpaq Hoy', eta: 'Mismo día', extraCost: 150 },
-];
-
-const CheckoutScreen = ({ navigation }) => {
+const CheckoutScreen = ({ route, navigation }) => {
   const { colors } = useTheme();
   const styles = useMemo(() => getStyles(colors), [colors]);
 
@@ -34,73 +33,138 @@ const CheckoutScreen = ({ navigation }) => {
   const cart = useStore((s) => s.cart);
   const products = useStore((s) => s.products);
   const discount = useStore((s) => s.discountAmount);
-  const applyDiscount = useStore((s) => s.applyDiscount);
+  const discountCode = useStore((s) => s.discountCode);
+  const couponRule = useStore((s) => s.couponRule);
+  const setCouponQuote = useStore((s) => s.setCouponQuote);
+  const clearCoupon = useStore((s) => s.clearCoupon);
   const address = useStore((s) => s.address);
   const user = useStore((s) => s.user);
-  const clearCart = useStore((s) => s.clearCart);
+  const removeCartLines = useStore((s) => s.removeCartLines);
   const placeOrder = useStore((s) => s.placeOrder);
 
-  const items = useMemo(
-    () =>
-      cart
-        .map((c) => {
-          const p = products.find((pr) => pr.id === c.productId);
-          if (!p) return null;
-          const defaultColor =
-            p.availableColors && p.availableColors.length > 0
-              ? p.availableColors[0].name
-              : null;
-          return {
-            ...p,
-            size: c.size,
-            quantity: c.quantity,
-            color: c.color || defaultColor,
-          };
-        })
-        .filter(Boolean),
-    [cart, products]
-  );
+  const directCheckoutItem = route?.params?.directCheckoutItem || null;
+  const selectedLineKeys = Array.isArray(route?.params?.selectedLineKeys)
+    ? route.params.selectedLineKeys
+    : null;
 
-  const subtotal = useMemo(
-    () => items.reduce((sum, it) => sum + Number(it.price || 0) * it.quantity, 0),
-    [items]
-  );
+  const items = useMemo(() => {
+    if (directCheckoutItem) {
+      return enrichCartLines([directCheckoutItem], products);
+    }
+    const all = enrichCartLines(cart, products);
+    if (selectedLineKeys && selectedLineKeys.length > 0) {
+      const keySet = new Set(selectedLineKeys);
+      return all.filter((it) => keySet.has(it.lineKey));
+    }
+    return all;
+  }, [directCheckoutItem, cart, products, selectedLineKeys]);
 
-  const offerSavings = useMemo(
-    () =>
-      items.reduce((sum, it) => {
-        const orig = Number(it.originalPrice || 0);
-        const price = Number(it.price || 0);
-        return orig > price ? sum + (orig - price) * it.quantity : sum;
-      }, 0),
-    [items]
-  );
-
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(discountCode || '');
   const [couponMessage, setCouponMessage] = useState(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [payMethod, setPayMethod] = useState('card');
-  const [courierId, setCourierId] = useState('caribe_express');
   const [submitting, setSubmitting] = useState(false);
+  const [shippingCfg, setShippingCfg] = useState({
+    shippingZones: [],
+    shippingCompanies: [],
+    globalSettings: null,
+  });
 
   const btnScale = useRef(new Animated.Value(1)).current;
 
-  const selectedCourier = COURIERS.find((c) => c.id === courierId) || COURIERS[0];
-  const isFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
-  const baseShipping = items.length > 0 ? (isFreeShipping ? 0 : SHIPPING_COST) : 0;
-  const shipping = items.length > 0 ? baseShipping + selectedCourier.extraCost : 0;
-  const taxes = +(subtotal * TAX_RATE).toFixed(2);
-  const total = Math.max(0, subtotal - discount + shipping + taxes);
-  const totalSavings = offerSavings + Number(discount || 0);
+  useEffect(() => {
+    let cancelled = false;
+    loadClientShippingConfig(db).then((cfg) => {
+      if (!cancelled && cfg) setShippingCfg(cfg);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const handleApplyCoupon = () => {
-    const result = applyDiscount(code);
-    if (result?.ok) {
-      setCouponMessage({ type: 'ok', text: '¡Cupón aplicado exitosamente!' });
-    } else {
+  const quote = useMemo(
+    () =>
+      computeOrderQuote({
+        items,
+        couponCode: discountCode,
+        couponDoc: couponRule,
+        shippingZones: shippingCfg.shippingZones,
+        shippingCompanies: shippingCfg.shippingCompanies,
+        globalSettings: shippingCfg.globalSettings,
+        destinationProvincia: address?.provincia || '',
+        destinationCity: address?.city || '',
+        destinationProvinciaId: address?.provinciaId || detectarProvincia(address?.city),
+      }),
+    [items, discountCode, couponRule, shippingCfg, address]
+  );
+
+  const subtotal = quote.subtotal;
+  const offerSavings = quote.offerSavings;
+  const activeDiscount = couponRule ? quote.discount : Number(discount || 0);
+  const shippingQuote = quote.shippingQuote;
+  const shipping = items.length > 0 ? shippingQuote.cost : 0;
+  const taxes = quote.taxes;
+  const total = Math.max(0, subtotal - activeDiscount + shipping + taxes);
+  const totalSavings = offerSavings + activeDiscount;
+
+  const handleApplyCoupon = async () => {
+    const clean = code.trim().toUpperCase();
+    if (!clean) {
+      clearCoupon?.();
+      setCouponMessage({ type: 'error', text: 'Escribe un código de cupón.' });
+      return;
+    }
+    setApplyingCoupon(true);
+    try {
+      const token = auth?.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null;
+      const resp = await quoteOrderApi(
+        {
+          items: items.map((it) => ({
+            id: it.id,
+            price: it.price,
+            quantity: it.quantity,
+            color: it.color,
+            vendorId: it.vendorId || null,
+            category: it.category || '',
+          })),
+          couponCode: clean,
+          shipping: address
+            ? {
+                provincia: address.provincia || '',
+                city: address.city || '',
+                provinciaId: address.provinciaId || detectarProvincia(address.city),
+              }
+            : {},
+        },
+        token
+      );
+      if (resp?.couponValid === false) {
+        clearCoupon?.();
+        setCouponMessage({
+          type: 'error',
+          text: resp.couponError || 'El cupón no es válido para este pedido.',
+        });
+      } else if (resp?.ok) {
+        setCouponQuote?.(resp.couponCode || clean, resp.couponRule || null, resp.discount || 0);
+        setCouponMessage({
+          type: 'ok',
+          text: resp.freeShippingFromCoupon
+            ? '¡Cupón aplicado: envío gratis!'
+            : '¡Cupón aplicado exitosamente!',
+        });
+      } else {
+        setCouponMessage({
+          type: 'error',
+          text: resp?.error || 'No se pudo validar el cupón en el servidor.',
+        });
+      }
+    } catch {
       setCouponMessage({
         type: 'error',
-        text: result?.error || 'Cupón no válido.',
+        text: 'Error de conexión al validar el cupón.',
       });
+    } finally {
+      setApplyingCoupon(false);
     }
   };
 
@@ -122,6 +186,11 @@ const CheckoutScreen = ({ navigation }) => {
 
   const handleConfirm = async () => {
     if (submitting || items.length === 0) return;
+    const stockIssue = items.find((it) => it.isOutOfStock || it.exceedsStock);
+    if (stockIssue) {
+      alert(`Stock insuficiente para "${stockIssue.name}". Ajusta la cantidad antes de confirmar.`);
+      return;
+    }
     setSubmitting(true);
 
     const appliedCouponCode = useStore.getState().discountCode || code.trim();
@@ -132,13 +201,14 @@ const CheckoutScreen = ({ navigation }) => {
         name: it.name,
         price: it.price,
         quantity: it.quantity,
-        image: it.imageUrl || it.image,
+        image: it.thumbUri || it.imageUrl || it.image,
         size: it.size,
         color: it.color,
+        dimensions: it.dimensions,
         vendorId: it.vendorId || null,
       })),
       subtotal,
-      discount,
+      discount: activeDiscount,
       taxes,
       total,
       payMethod,
@@ -149,11 +219,11 @@ const CheckoutScreen = ({ navigation }) => {
         reference: address?.reference || '',
         city: address?.city || '',
         provinciaId: address?.provinciaId || detectarProvincia(address?.city),
-        provincia: provinciaNombre(address?.provinciaId) || address?.city || '',
+        provincia: provinciaNombre(address?.provinciaId) || address?.provincia || address?.city || '',
         lat: address?.lat || null,
         lng: address?.lng || null,
         label: address?.label || '',
-        courier: selectedCourier.name,
+        courier: shippingQuote?.companyName || 'Asignación automática',
         country: 'DO',
       },
     };
@@ -161,7 +231,9 @@ const CheckoutScreen = ({ navigation }) => {
     const result = await placeOrder(orderData);
 
     if (result.ok) {
-      clearCart();
+      if (!directCheckoutItem) {
+        removeCartLines(items.map((it) => it.lineKey));
+      }
       setSubmitting(false);
       const serverOrder = result.order || {};
       navigation.replace('OrderConfirmation', {
@@ -182,13 +254,15 @@ const CheckoutScreen = ({ navigation }) => {
   const uniqueStores = new Set(items.map((it) => it.vendorName || it.vendorId || 'Schopy'));
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safe}>
+    <View style={[styles.safe, { paddingTop: Math.max(insets.top, StatusBar.currentHeight || 28) }]}>
       {/* Modal Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={styles.iconBtn}
             onPress={() => navigation.goBack()}
+            delayPressIn={0}
+            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Volver al carrito"
           >
@@ -257,8 +331,8 @@ const CheckoutScreen = ({ navigation }) => {
                 <View style={styles.thumbsStrip}>
                   {items.slice(0, 3).map((it) => (
                     <Image
-                      key={`${it.id}-${it.size}`}
-                      source={{ uri: it.imageUrl || it.image }}
+                      key={it.lineKey}
+                      source={{ uri: it.thumbUri || it.imageUrl || it.image }}
                       style={styles.miniThumb}
                       accessible={true}
                       accessibilityRole="image"
@@ -272,39 +346,20 @@ const CheckoutScreen = ({ navigation }) => {
                     {Array.from(uniqueStores).join(' + ')}
                   </Text>
                   <Text style={styles.thumbsItemsText} numberOfLines={1}>
-                    {items.map((it) => `${it.name} (${it.size})`).join(' · ')}
+                    {items
+                      .map((it) => (it.variantSummary ? `${it.name} (${it.variantSummary})` : it.name))
+                      .join(' · ')}
                   </Text>
                 </View>
               </View>
 
-              {/* 2-Column Courier Selector */}
-              <View style={styles.courierGrid}>
-                {COURIERS.map((c) => {
-                  const active = courierId === c.id;
-                  const costText = c.extraCost === 0
-                    ? `${baseShipping === 0 ? 'Gratis' : `RD$ ${baseShipping}`} · ${c.eta}`
-                    : `+RD$ ${c.extraCost} · ${c.eta}`;
-                  return (
-                    <TouchableOpacity
-                      key={c.id}
-                      style={[styles.courierCard, active && styles.courierCardActive]}
-                      onPress={() => setCourierId(c.id)}
-                      activeOpacity={0.85}
-                    >
-                      <View style={styles.courierTop}>
-                        <Text style={styles.courierName} numberOfLines={1}>{c.name}</Text>
-                        <Ionicons
-                          name={active ? 'radio-button-on' : 'radio-button-off'}
-                          size={18}
-                          color={active ? colors.primary : colors.borderStrong}
-                        />
-                      </View>
-                      <Text style={[styles.courierMeta, c.extraCost === 0 && baseShipping === 0 && { color: colors.success }]}>
-                        {costText}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+              <View style={styles.autoShipNotice}>
+                <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
+                <Text style={styles.autoShipText}>
+                  {shippingQuote.pendingAddress
+                    ? 'Tarifa calculada según tu provincia y empresa registrada asignada automáticamente.'
+                    : `${shipping === 0 ? 'Envío gratis' : `Envío RD$ ${shipping.toLocaleString('en-US', { maximumFractionDigits: 2 })}`} · ${shippingQuote.companyName}${shippingQuote.zoneName ? ` (${shippingQuote.zoneName})` : ''}${shippingQuote.estimatedDays ? ` · ${shippingQuote.estimatedDays}d` : ''}`}
+                </Text>
               </View>
             </>
           )}
@@ -339,8 +394,12 @@ const CheckoutScreen = ({ navigation }) => {
               autoCorrect={false}
               maxLength={32}
             />
-            <TouchableOpacity style={styles.couponBtn} onPress={handleApplyCoupon} activeOpacity={0.85}>
-              <Text style={styles.couponBtnLabel}>Aplicar</Text>
+            <TouchableOpacity style={styles.couponBtn} onPress={handleApplyCoupon} activeOpacity={0.85} disabled={applyingCoupon}>
+              {applyingCoupon ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Text style={styles.couponBtnLabel}>Aplicar</Text>
+              )}
             </TouchableOpacity>
           </View>
           {couponMessage ? (
@@ -371,8 +430,9 @@ const CheckoutScreen = ({ navigation }) => {
         <PriceSummary
           subtotal={subtotal}
           offerSavings={offerSavings}
-          discount={discount}
+          discount={activeDiscount}
           shipping={shipping}
+          shippingPending={shippingQuote.pendingAddress}
           taxes={taxes}
           total={total}
           itemCount={items.length}
@@ -425,7 +485,7 @@ const CheckoutScreen = ({ navigation }) => {
           </TouchableOpacity>
         </Animated.View>
       </View>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -450,9 +510,9 @@ const getStyles = (colors) => StyleSheet.create({
     minWidth: 0,
   },
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderLight,
@@ -520,31 +580,24 @@ const getStyles = (colors) => StyleSheet.create({
   thumbsStoreText: { color: colors.text, fontSize: 12.5, fontWeight: '700' },
   thumbsItemsText: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
 
-  courierGrid: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  courierCard: {
-    flex: 1,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    padding: 12,
-    gap: 4,
-  },
-  courierCardActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryTint,
-  },
-  courierTop: {
+  autoShipNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 4,
+    gap: 8,
+    backgroundColor: colors.surfaceDim,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
-  courierName: { color: colors.text, fontSize: 12.5, fontWeight: '700', flex: 1 },
-  courierMeta: { color: colors.textSecondary, fontSize: 11.5, fontWeight: '600' },
+  autoShipText: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+  },
 
   empty: {
     alignItems: 'center',

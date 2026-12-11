@@ -86,6 +86,8 @@ const LINKING_CONFIG = {
   },
 };
 
+const renderTabBar = (props) => <BottomNav {...props} />;
+
 const Tabs = () => (
   <Tab.Navigator
     screenOptions={{
@@ -99,7 +101,7 @@ const Tabs = () => (
         height: 0,
       },
     }}
-    tabBar={(props) => <BottomNav {...props} />}
+    tabBar={renderTabBar}
   >
     <Tab.Screen name="Home" component={HomeScreen} />
     <Tab.Screen name="Shopping" component={ShoppingScreen} />
@@ -112,14 +114,8 @@ const Tabs = () => (
 const AppNavigator = () => {
   const authInitialized = useStore((s) => s.authInitialized);
   const isLoggedIn = useStore((s) => s.isLoggedIn);
-  const loginTimestamp = useStore((s) => s.loginTimestamp ?? null);
-  const logout = useStore((s) => s.logout);
 
-  const handleSessionExpired = useCallback(async () => {
-    await logout();
-  }, [logout]);
-
-  useSessionManager(handleSessionExpired, loginTimestamp);
+  const { resetIdleTimer } = useSessionManager();
 
   if (!authInitialized) {
     return (
@@ -137,141 +133,97 @@ const AppNavigator = () => {
   }
 
   return (
-    <NavigationContainer linking={LINKING_CONFIG}>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {isLoggedIn ? (
-          <>
-            <Stack.Screen name="Tabs" component={Tabs} />
-            <Stack.Screen name="Detail" component={DetailScreen} />
-            <Stack.Screen name="Cart" component={CartScreen} />
-            <Stack.Screen name="Checkout" component={CheckoutScreen} />
-            <Stack.Screen
-              name="OrderConfirmation"
-              component={OrderConfirmationScreen}
-              options={{ gestureEnabled: false }}
-            />
-            <Stack.Screen name="Terms" component={TermsScreen} />
-            <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
-            <Stack.Screen name="Coupons" component={CouponsScreen} />
-            <Stack.Screen name="Wishlist" component={WishlistScreen} />
-            <Stack.Screen name="Config" component={ConfigScreen} />
-            <Stack.Screen name="ReturnRequestScreen" component={ReturnRequestScreen} />
-            <Stack.Screen name="CancelRequestScreen" component={CancelRequestScreen} />
-            <Stack.Screen name="FlashSalesScreen" component={FlashSalesScreen} />
-            <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} options={{ animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="PointsRedeem" component={PointsRedeemScreen} options={{ animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="RecentlyViewed" component={RecentlyViewedScreen} options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="CameraSearch" component={CameraSearchScreen} options={{ animation: 'slide_from_bottom' }} />
-            <Stack.Screen
-              name="ProfileSettings"
-              component={ProfileSettingsScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="Addresses"
-              component={AddressesScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="Search"
-              component={SearchScreen}
-              options={{ animation: 'fade' }}
-            />
-            <Stack.Screen
-              name="SupportChat"
-              component={SupportChatScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="Tickets"
-              component={TicketsScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="Notifications"
-              component={NotificationsScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="NotificationsSettings"
-              component={NotificationsSettingsScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="SecuritySettings"
-              component={SecuritySettingsScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="LanguageCurrency"
-              component={LanguageCurrencyScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen name="Support" component={SupportScreen} />
-            <Stack.Screen
-              name="OrderDetail"
-              component={OrderDetailScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="GuaranteePolicy"
-              component={GuaranteePolicyScreen}
-              options={{ animation: 'slide_from_bottom' }}
-            />
-            <Stack.Screen
-              name="Policies"
-              component={PoliciesScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="StoreProfile"
-              component={StoreProfileScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="VendorChat"
-              component={VendorChatScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="MySizes"
-              component={MySizesScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="FollowedStores"
-              component={FollowedStoresScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="MyReviews"
-              component={MyReviewsScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="SearchResults"
-              component={SearchResultsScreen}
-              options={{ animation: 'slide_from_bottom' }}
-            />
-            <Stack.Screen name="AdminAIChat" component={AdminAIChatScreen} />
-          </>
-        ) : (
-          <>
-            <Stack.Screen name="Login" component={LoginScreen} />
-            <Stack.Screen name="Register" component={RegisterScreen} />
-            <Stack.Screen
-              name="ForgotPassword"
-              component={ForgotPasswordScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen name="Terms" component={TermsScreen} />
-            <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
-            <Stack.Screen name="GuaranteePolicy" component={GuaranteePolicyScreen} />
-            <Stack.Screen name="Policies" component={PoliciesScreen} />
-          </>
-        )}
-      </Stack.Navigator>
-    </NavigationContainer>
+    <View style={{ flex: 1 }} onTouchStart={resetIdleTimer}>
+      <NavigationContainer linking={LINKING_CONFIG} onStateChange={resetIdleTimer}>
+        <Stack.Navigator
+          screenOptions={{
+            headerShown: false,
+            animation: 'fade_from_bottom',
+            animationDuration: 160,
+          }}
+        >
+          {isLoggedIn ? (
+            <>
+              <Stack.Screen name="Tabs" component={Tabs} />
+              <Stack.Screen name="Detail" component={DetailScreen} />
+              <Stack.Screen name="Cart" component={CartScreen} />
+              <Stack.Screen name="Checkout" component={CheckoutScreen} />
+              <Stack.Screen
+                name="OrderConfirmation"
+                component={OrderConfirmationScreen}
+                options={{ gestureEnabled: false }}
+              />
+              <Stack.Screen name="Terms" component={TermsScreen} />
+              <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+              <Stack.Screen name="Coupons" component={CouponsScreen} />
+              <Stack.Screen name="Wishlist" component={WishlistScreen} />
+              <Stack.Screen name="Config" component={ConfigScreen} />
+              <Stack.Screen name="ReturnRequestScreen" component={ReturnRequestScreen} />
+              <Stack.Screen name="CancelRequestScreen" component={CancelRequestScreen} />
+              <Stack.Screen name="FlashSalesScreen" component={FlashSalesScreen} />
+              <Stack.Screen
+                name="PaymentMethods"
+                component={PaymentMethodsScreen}
+                options={{ animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen
+                name="PointsRedeem"
+                component={PointsRedeemScreen}
+                options={{ animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen name="RecentlyViewed" component={RecentlyViewedScreen} />
+              <Stack.Screen
+                name="CameraSearch"
+                component={CameraSearchScreen}
+                options={{ animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} />
+              <Stack.Screen name="Addresses" component={AddressesScreen} />
+              <Stack.Screen
+                name="Search"
+                component={SearchScreen}
+                options={{ animation: 'fade' }}
+              />
+              <Stack.Screen name="SupportChat" component={SupportChatScreen} />
+              <Stack.Screen name="Tickets" component={TicketsScreen} />
+              <Stack.Screen name="Notifications" component={NotificationsScreen} />
+              <Stack.Screen name="NotificationsSettings" component={NotificationsSettingsScreen} />
+              <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreen} />
+              <Stack.Screen name="LanguageCurrency" component={LanguageCurrencyScreen} />
+              <Stack.Screen name="Support" component={SupportScreen} />
+              <Stack.Screen name="OrderDetail" component={OrderDetailScreen} />
+              <Stack.Screen
+                name="GuaranteePolicy"
+                component={GuaranteePolicyScreen}
+                options={{ animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen name="Policies" component={PoliciesScreen} />
+              <Stack.Screen name="StoreProfile" component={StoreProfileScreen} />
+              <Stack.Screen name="VendorChat" component={VendorChatScreen} />
+              <Stack.Screen name="MySizes" component={MySizesScreen} />
+              <Stack.Screen name="FollowedStores" component={FollowedStoresScreen} />
+              <Stack.Screen name="MyReviews" component={MyReviewsScreen} />
+              <Stack.Screen
+                name="SearchResults"
+                component={SearchResultsScreen}
+                options={{ animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen name="AdminAIChat" component={AdminAIChatScreen} />
+            </>
+          ) : (
+            <>
+              <Stack.Screen name="Login" component={LoginScreen} />
+              <Stack.Screen name="Register" component={RegisterScreen} />
+              <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+              <Stack.Screen name="Terms" component={TermsScreen} />
+              <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+              <Stack.Screen name="GuaranteePolicy" component={GuaranteePolicyScreen} />
+              <Stack.Screen name="Policies" component={PoliciesScreen} />
+            </>
+          )}
+        </Stack.Navigator>
+      </NavigationContainer>
+    </View>
   );
 };
 

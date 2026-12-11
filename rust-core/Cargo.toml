@@ -1,0 +1,17 @@
+[package]
+name = "schopy-core"
+version = "0.1.0"
+edition = "2021"
+description = "High-performance Rust engine for Schopy: centavo-exact order pricing, DGII RNC/Cedula/NCF, Dominican Spanish fuzzy search, and security primitives"
+
+[lib]
+name = "schopy_core"
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+

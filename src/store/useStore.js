@@ -10,6 +10,7 @@ import { createSettingsSlice } from './slices/createSettingsSlice';
 import { createOrdersSlice } from './slices/createOrdersSlice';
 import { createSecuritySlice } from './slices/createSecuritySlice';
 import { registerConsentStoreGetter } from '../utils/consentManager';
+import { registerSessionStore } from '../adapters/firebaseSessionAdapter';
 
 export const useStore = create(
   persist(
@@ -28,6 +29,7 @@ export const useStore = create(
       // Solo persiste preferencias no sensibles en almacenamiento local.
       // La sesión (isLoggedIn, user) se hidrata de Firebase Auth y pedidos/direcciones de Firestore.
       partialize: (state) => ({
+        lastAuthenticatedUid: state.lastAuthenticatedUid,
         wishlistIds: state.wishlistIds,
         followedStores: state.followedStores,
         recentlyViewed: state.recentlyViewed,
@@ -46,3 +48,4 @@ export const useStore = create(
 );
 
 registerConsentStoreGetter(() => useStore.getState());
+registerSessionStore(useStore);

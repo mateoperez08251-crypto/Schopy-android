@@ -90,3 +90,6 @@ MIGRACION_SUPABASE_APP.md
 CLAUDE.md
 src/components/_AGENT.md
 
+# Rust build artifacts (keep compiled functions/rust/schopy_core.wasm tracked)
+rust-core/target/
+

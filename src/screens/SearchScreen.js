@@ -9,8 +9,10 @@ import {
   Image,
   ActivityIndicator,
   FlatList,
+  Keyboard,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStore } from '../store/useStore';
@@ -18,12 +20,20 @@ import { spacing, radius } from '../theme/spacing';
 const Haptics = { impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {}, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} };
 import { parseSearchIntent } from '../utils/searchAI';
 import { useDebounce } from '../hooks/useDebounce';
+import { filterAndRankCatalog } from '../domain/catalog';
 import AIBadge from '../components/AIBadge';
 import OptimizedImage from '../components/OptimizedImage';
 
+const EMPTY_ARR = [];
+const fmtRD = (val) =>
+  `RD$ ${Number(val || 0).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 const SearchScreen = ({ navigation }) => {
   const { colors } = useTheme();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const inputRef = useRef(null);
 
@@ -32,9 +42,12 @@ const SearchScreen = ({ navigation }) => {
   const [aiSuggestion, setAiSuggestion] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
 
-  const searchHistory = useStore(s => s.searchHistory || []);
-  const products      = useStore(s => s.products || []);
-  const recentlyViewed = useStore(s => s.recentlyViewed || []);
+  const searchHistory = useStore(s => s.searchHistory || EMPTY_ARR);
+  const products      = useStore(s => s.products || EMPTY_ARR);
+  const categories    = useStore(s => s.categories || EMPTY_ARR);
+  const searchCatalogRemote = useStore(s => s.searchCatalogRemote);
+  const recentlyViewed = useStore(s => s.recentlyViewed || EMPTY_ARR);
+  const [remoteMatches, setRemoteMatches] = useState([]);
 
   // ── Default sections (no query) ───────────────────────────────
   const featuredProducts = useMemo(() => products.slice(0, 8), [products]);
@@ -44,34 +57,54 @@ const SearchScreen = ({ navigation }) => {
   );
   const exploreProducts  = useMemo(() => products.slice(10, 16), [products]);
 
-  // ── Live instant matches (query >= 2) ─────────────────────────
+  useEffect(() => {
+    const trimmed = debouncedQuery.trim();
+    if (trimmed.length < 2 || typeof searchCatalogRemote !== 'function') {
+      setRemoteMatches([]);
+      return undefined;
+    }
+    let cancelled = false;
+    searchCatalogRemote({ query: trimmed, limit: 24 }).then((res) => {
+      if (!cancelled && Array.isArray(res?.items)) {
+        setRemoteMatches(res.items);
+      }
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedQuery, searchCatalogRemote]);
+
+  // ── Live instant matches (query >= 2, tildes y alcance remoto) ─
   const liveResults = useMemo(() => {
-    if (debouncedQuery.trim().length < 2) return [];
-    const q = debouncedQuery.trim().toLowerCase();
-    return products
-      .filter(p =>
-        (p.name || '').toLowerCase().includes(q) ||
-        (p.brand || '').toLowerCase().includes(q) ||
-        (p.description || '').toLowerCase().includes(q)
-      )
-      .slice(0, 6);
-  }, [products, debouncedQuery]);
+    const trimmed = debouncedQuery.trim();
+    if (trimmed.length < 2) return [];
+    const seen = new Set();
+    const pool = [];
+    for (const item of [...remoteMatches, ...products]) {
+      if (!item?.id || seen.has(String(item.id))) continue;
+      seen.add(String(item.id));
+      pool.push(item);
+    }
+    return filterAndRankCatalog(pool, { query: trimmed }).items.slice(0, 6);
+  }, [remoteMatches, products, debouncedQuery]);
 
   // ── AI recommended products (after Groq returns) ──────────────
   const aiProducts = useMemo(() => {
     if (!aiSuggestion) return [];
-    const q = (aiSuggestion.query || '').toLowerCase();
-    return products
-      .filter(p => {
-        const matchCat   = !aiSuggestion.category || p.category === aiSuggestion.category;
-        const matchQuery = !q || (p.name || '').toLowerCase().includes(q) ||
-          (p.description || '').toLowerCase().includes(q);
-        const matchMax   = aiSuggestion.maxPrice === null || p.price <= aiSuggestion.maxPrice;
-        const matchMin   = aiSuggestion.minPrice === null || p.price >= aiSuggestion.minPrice;
-        return (matchCat || matchQuery) && matchMax && matchMin;
-      })
-      .slice(0, 8);
-  }, [products, aiSuggestion]);
+    const seen = new Set();
+    const pool = [];
+    for (const item of [...remoteMatches, ...products]) {
+      if (!item?.id || seen.has(String(item.id))) continue;
+      seen.add(String(item.id));
+      pool.push(item);
+    }
+    return filterAndRankCatalog(pool, {
+      query: aiSuggestion.query || '',
+      category: aiSuggestion.category || 'Todo',
+      minPrice: aiSuggestion.minPrice,
+      maxPrice: aiSuggestion.maxPrice,
+    }).items.slice(0, 8);
+  }, [remoteMatches, products, aiSuggestion]);
 
   useEffect(() => {
     const timer = setTimeout(() => inputRef.current?.focus(), 100);
@@ -92,7 +125,10 @@ const SearchScreen = ({ navigation }) => {
     setAiLoading(true);
 
     const timer = setTimeout(async () => {
-      const result = await parseSearchIntent(trimmed, { signal: controller.signal });
+      const result = await parseSearchIntent(trimmed, {
+        signal: controller.signal,
+        categories,
+      });
       if (active && !controller.signal.aborted) {
         setAiSuggestion(result);
         setAiLoading(false);
@@ -104,7 +140,7 @@ const SearchScreen = ({ navigation }) => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [debouncedQuery]);
+  }, [debouncedQuery, categories]);
 
   const goDetail = useCallback((item) => {
     Haptics.selectionAsync();
@@ -131,11 +167,19 @@ const SearchScreen = ({ navigation }) => {
   const isTyping = query.trim().length >= 2;
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safe}>
+    <View style={[styles.safe, { paddingTop: Math.max(insets.top, StatusBar.currentHeight || 28) }]}>
 
       {/* ── Search Header ─────────────────────────────────────── */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          delayPressIn={0}
+          hitSlop={8}
+          onPress={() => {
+            Keyboard.dismiss();
+            navigation.goBack();
+          }}
+        >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.inputWrapper}>
@@ -235,9 +279,9 @@ const SearchScreen = ({ navigation }) => {
                         <Text style={styles.liveRowBrand} numberOfLines={1}>{p.brand}</Text>
                       )}
                       <View style={styles.liveRowPriceRow}>
-                        <Text style={styles.liveRowPrice}>${p.price?.toFixed(2)}</Text>
+                        <Text style={styles.liveRowPrice}>{fmtRD(p.price)}</Text>
                         {p.originalPrice && (
-                          <Text style={styles.liveRowOriginal}>${p.originalPrice}</Text>
+                          <Text style={styles.liveRowOriginal}>{fmtRD(p.originalPrice)}</Text>
                         )}
                       </View>
                     </View>
@@ -284,7 +328,7 @@ const SearchScreen = ({ navigation }) => {
                       />
                       <View style={styles.aiCardInfo}>
                         <Text style={styles.aiCardName} numberOfLines={2}>{p.name}</Text>
-                        <Text style={styles.aiCardPrice}>${p.price?.toFixed(2)}</Text>
+                        <Text style={styles.aiCardPrice}>{fmtRD(p.price)}</Text>
                         <View style={styles.ratingRow}>
                           <Ionicons name="star" size={11} color="#9E5A00" />
                           <Text style={styles.ratingText}>
@@ -391,7 +435,7 @@ const SearchScreen = ({ navigation }) => {
         )}
 
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 

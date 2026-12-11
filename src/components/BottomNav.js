@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 import { useTheme } from "../theme/ThemeProvider";
 import { radius } from '../theme/spacing';
 import { useStore } from '../store/useStore';
@@ -14,22 +15,36 @@ const ICONS = {
   Account: { on: 'person', off: 'person-outline', label: 'Perfil' },
 };
 
-const NavItem = ({ name, focused, onPress }) => {
+const NavItem = React.memo(({ name, focused, onTabPress }) => {
   const {
     colors: colors
   } = useTheme();
 
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const set = ICONS[name] || ICONS.Home;
+  const activeColor = colors.primaryAccent || colors.primary;
+  const handlePress = useCallback(() => onTabPress(name), [onTabPress, name]);
 
   return (
-    <TouchableOpacity style={styles.item} onPress={onPress} activeOpacity={0.7}>
-      <View style={[styles.iconGlow, focused && styles.iconGlowActive]}>
+    <TouchableOpacity style={styles.item} onPress={handlePress} activeOpacity={0.7} delayPressIn={0}>
+      <View style={styles.iconSlot}>
+        {focused ? (
+          <Svg
+            width={36}
+            height={36}
+            viewBox="0 0 36 36"
+            style={styles.iconCircleBg}
+            pointerEvents="none"
+          >
+            <Circle cx={18} cy={18} r={18} fill={colors.primarySoft} />
+          </Svg>
+        ) : null}
         <Ionicons
+          key={focused ? 'on' : 'off'}
           name={focused ? set.on : set.off}
           size={21}
-          color={focused ? colors.primary : colors.textMuted}
+          color={focused ? activeColor : colors.textMuted}
         />
       </View>
       <Text
@@ -40,23 +55,26 @@ const NavItem = ({ name, focused, onPress }) => {
       </Text>
     </TouchableOpacity>
   );
-};
+});
 
 const BottomNav = ({ state, navigation }) => {
   const {
     colors: colors
   } = useTheme();
 
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const insets = useSafeAreaInsets();
-  const cartCount = useStore((s) => s.getCartCount());
+  const cartCount = useStore((s) => s.cart.reduce((n, c) => n + c.quantity, 0));
 
   const bottomGap = Math.max(insets.bottom, 14) + 8;
 
-  const navigateTo = (name) => {
-    navigation.navigate(name);
-  };
+  const navigateTo = useCallback(
+    (name) => {
+      navigation.navigate(name);
+    },
+    [navigation]
+  );
 
   return (
     <View style={[styles.outer, { bottom: bottomGap }]}>
@@ -71,6 +89,7 @@ const BottomNav = ({ state, navigation }) => {
                 <TouchableOpacity
                   style={[styles.center, isFocused && styles.centerActive]}
                   activeOpacity={0.85}
+                  delayPressIn={0}
                   onPress={() => navigateTo(name)}
                 >
                   <Ionicons 
@@ -96,7 +115,7 @@ const BottomNav = ({ state, navigation }) => {
               key={route.key}
               name={name} 
               focused={isFocused} 
-              onPress={() => navigateTo(name)} 
+              onTabPress={navigateTo} 
             />
           );
         })}
@@ -113,7 +132,7 @@ const getStyles = colors => StyleSheet.create({
     backgroundColor: 'transparent',
   },
   bar: {
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
     borderRadius: radius.glass,
     height: 76,
     paddingHorizontal: 10,
@@ -121,10 +140,10 @@ const getStyles = colors => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-around',
     shadowColor: colors.shadow,
-    shadowOpacity: 0.15,
-    shadowRadius: 25,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 20,
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -134,18 +153,19 @@ const getStyles = colors => StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
-  iconGlow: {
+  iconSlot: {
     width: 36,
     height: 36,
-    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconGlowActive: {
-    backgroundColor: colors.primarySoft,
+  iconCircleBg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
   label: { fontSize: 11, fontWeight: '500', marginTop: 1 },
-  labelActive: { color: colors.primary, fontWeight: '700' },
+  labelActive: { color: colors.primaryAccent || colors.primary, fontWeight: '700' },
   labelInactive: { color: colors.textMuted },
   centerSlot: {
     width: 70,
@@ -163,10 +183,10 @@ const getStyles = colors => StyleSheet.create({
     borderWidth: 4,
     borderColor: colors.background,
     shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
   },
   centerActive: {
     backgroundColor: colors.primaryDark,
@@ -189,4 +209,4 @@ const getStyles = colors => StyleSheet.create({
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '900' },
 });
 
-export default BottomNav;
+export default React.memo(BottomNav);

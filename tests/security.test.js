@@ -275,13 +275,16 @@ test('8. Server-side order pricing defeats client price tampering and enforces p
   const verified = calculateVerifiedOrder({
     items: [{ id: 'prod-1', price: 0.01, quantity: 1 }],
     catalogById: catalog,
+    shipping: { provincia: 'Santo Domingo' },
+    shippingCompanies: [{ id: 'c1', name: 'Empresa RD', active: true }],
+    shippingZones: [{ id: 'z1', name: 'SD', companyId: 'c1', provinciaIds: ['Santo Domingo'], baseRate: 150, perKgRate: 0, freeThreshold: 1500, active: true }],
     clientTotals: { total: 0.01 },
   });
 
   assert.equal(verified.subtotal, 100);
-  assert.equal(verified.taxes, 18);
-  assert.equal(verified.shippingCost, 5.98);
-  assert.equal(verified.total, 123.98);
+  assert.equal(verified.taxes, 0);
+  assert.equal(verified.shippingCost, 150);
+  assert.equal(verified.total, 250);
   assert.equal(verified.tamperDetected, true);
   assert.equal(verified.paymentStatus, 'pending_verification');
 
@@ -399,13 +402,15 @@ test('11. Hardening v2: fail-closed CSRF, PostgREST escaping, body limits, coupo
     /match \/reviews\/\{reviewId\} \{[\s\S]{0,240}allow create: if isAdmin\(\);/
   );
 
-  // 5b. Reviews are created only through the Cloud Function
+  // 5b. Reviews are created only through the Cloud Function via the reviews service/adapter
   const reviewsModal = fs.readFileSync(path.join(ROOT, 'src', 'components', 'ReviewsModal.js'), 'utf8');
   assert.equal(reviewsModal.includes("addDoc(collection(db, 'reviews')"), false);
-  assert.ok(reviewsModal.includes('submitProductReviewApi'));
+  assert.ok(reviewsModal.includes('getAppReviewsService'));
   const vendorChat = fs.readFileSync(path.join(ROOT, 'src', 'screens', 'VendorChatScreen.js'), 'utf8');
   assert.equal(vendorChat.includes("collection(db, 'reviews')"), false);
-  assert.ok(vendorChat.includes('submitProductReviewApi'));
+  assert.ok(vendorChat.includes('getAppReviewsService'));
+  const reviewsAdapter = fs.readFileSync(path.join(ROOT, 'src', 'adapters', 'firebaseReviewsAdapter.js'), 'utf8');
+  assert.ok(reviewsAdapter.includes('submitProductReviewApi'));
 
   assert.ok(firestoreRules.includes('isValidVendorOrderStatus'));
   assert.ok(firestoreRules.includes('isValidCourierOrderStatus'));

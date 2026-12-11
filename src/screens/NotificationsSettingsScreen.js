@@ -13,9 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from "../theme/ThemeProvider";
 import { spacing, radius } from '../theme/spacing';
 import { useStore } from '../store/useStore';
-import { auth, db } from '../config/firebaseConfig';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { unsubscribeMarketingApi } from '../middleware/apiMiddleware';
+import { getAppPrivacyService } from '../adapters/firebasePrivacyAdapter';
 
 const ITEMS = [
   {
@@ -52,48 +50,17 @@ const NotificationsSettingsScreen = ({ navigation }) => {
   const styles = getStyles(colors);
 
   const notifications = useStore((s) => s.notifications);
-  const setNotificationPref = useStore((s) => s.setNotificationPref);
   const [unsubLoading, setUnsubLoading] = useState(false);
 
   const syncPrefToServer = async (key, nextVal) => {
-    setNotificationPref(key, nextVal);
-    try {
-      const fbUser = auth?.currentUser;
-      if (!fbUser) return;
-      await setDoc(
-        doc(db, 'users', fbUser.uid),
-        {
-          notifications: { ...notifications, [key]: Boolean(nextVal) },
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-    } catch {
-      // Non-fatal
-    }
+    await getAppPrivacyService().updateNotificationPref(key, nextVal);
   };
 
   const handleUnsubscribeAllEmails = async () => {
     if (unsubLoading) return;
     setUnsubLoading(true);
-    setNotificationPref('email', false);
-    setNotificationPref('promos', false);
     try {
-      const fbUser = auth?.currentUser;
-      if (fbUser) {
-        const token = await fbUser.getIdToken().catch(() => null);
-        await Promise.allSettled([
-          setDoc(
-            doc(db, 'users', fbUser.uid),
-            {
-              notifications: { ...notifications, email: false, promos: false },
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          ),
-          token ? unsubscribeMarketingApi(token) : Promise.resolve(),
-        ]);
-      }
+      await getAppPrivacyService().unsubscribeAllMarketing();
       Alert.alert(
         'Baja confirmada',
         'Has sido dado de baja de todos los correos promocionales y boletines de marketing.'
