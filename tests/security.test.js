@@ -482,4 +482,65 @@ test('13. Hardening v3 (H1-H6): groqProxy verified email & quota, public project
   assert.ok(fbCfg.includes('ReCaptchaEnterpriseProvider'));
 });
 
+test('14. Public tracking endpoint sanitizes PII and restricts live driver location to in_transit', () => {
+  const { _testHelpers } = require('../functions/index');
+  const sensitiveOrder = {
+    status: 'in_transit',
+    userId: 'uid_secret_123',
+    userEmail: 'cliente@privado.do',
+    phone: '809-555-0199',
+    idCard: '001-0123456-7',
+    clientName: 'María Pérez',
+    driver: 'Carlos Gómez',
+    companyName: 'Envíos Cibao',
+    shipping: {
+      address: 'Calle Secreta #42, Apto 3B',
+      city: 'La Vega',
+      provincia: 'La Vega',
+      lat: 19.221948,
+      lng: -70.528914,
+    },
+  };
+
+  const trackingTransit = _testHelpers.sanitizePublicTrackingPayload(
+    'SCH-998877',
+    sensitiveOrder,
+    'Logística Schopy RD',
+    { lat: 19.214444, lng: -70.519999, updatedAtMs: 1765400000000 }
+  );
+
+  assert.equal(trackingTransit.status, 'in_transit');
+  assert.equal(trackingTransit.driverFirstName, 'Carlos');
+  assert.equal(trackingTransit.destinationCity, 'La Vega');
+  assert.deepEqual(trackingTransit.destinationCoords, { lat: 19.222, lng: -70.529 });
+  assert.deepEqual(trackingTransit.driverLocation, {
+    lat: 19.214,
+    lng: -70.52,
+    updatedAtMs: 1765400000000,
+  });
+
+  const serialized = JSON.stringify(trackingTransit);
+  assert.doesNotMatch(serialized, /uid_secret_123/);
+  assert.doesNotMatch(serialized, /cliente@privado\.do/);
+  assert.doesNotMatch(serialized, /809-555-0199/);
+  assert.doesNotMatch(serialized, /001-0123456-7/);
+  assert.doesNotMatch(serialized, /Calle Secreta/);
+  assert.doesNotMatch(serialized, /María Pérez/);
+
+  const trackingDelivered = _testHelpers.sanitizePublicTrackingPayload(
+    'SCH-998877',
+    { ...sensitiveOrder, status: 'delivered' },
+    'Logística Schopy RD',
+    { lat: 19.214444, lng: -70.519999 }
+  );
+  assert.equal(trackingDelivered.driverLocation, null, 'driverLocation solo debe exponerse en in_transit');
+
+  const firestoreRules = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+  assert.match(firestoreRules, /match \/tracking_public\/\{trackingCode\}/);
+  assert.match(firestoreRules, /allow list: if false;/);
+  assert.match(firestoreRules, /match \/manifests\/\{manifestId\}/);
+  assert.match(firestoreRules, /match \/audit_logs\/\{logId\}/);
+});
+
+
 

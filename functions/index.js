@@ -9,6 +9,7 @@
 const crypto = require('crypto');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { onRequest } = require('firebase-functions/v2/https');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { getApps, initializeApp } = require('firebase-admin/app');
 const { getAppCheck } = require('firebase-admin/app-check');
 const { getAuth } = require('firebase-admin/auth');
@@ -1560,7 +1561,13 @@ exports.deleteUserAccount = onRequest(FUNCTION_OPTS, async (req, res) =>
       userEmail: '[anonimizado]',
       'customer.name': 'Usuario eliminado',
       'customer.email': '[anonimizado]',
+      'customer.phone': '[anonimizado]',
+      'shipping.name': 'Usuario eliminado',
+      'shipping.phone': '[anonimizado]',
       'shipping.address': '[anonimizado]',
+      'shipping.street': '[anonimizado]',
+      'shipping.sector': '[anonimizado]',
+      'shipping.city': '[anonimizado]',
       anonymizedAt: FieldValue.serverTimestamp(),
     });
     await anonymize(chatsSnap.docs, {
@@ -1618,12 +1625,24 @@ exports.exportUserData = onRequest(FUNCTION_OPTS, async (req, res) =>
     const uid = gate.decoded.uid;
     const db = gate.db;
 
-    const [userDoc, addrSnap, ordersSnap, reviewsSnap, consentsSnap] = await Promise.all([
+    const [
+      userDoc,
+      addrSnap,
+      ordersSnap,
+      reviewsSnap,
+      consentsSnap,
+      cartDoc,
+      wishDoc,
+      notifSnap,
+    ] = await Promise.all([
       db.collection('users').doc(uid).get(),
       db.collection('users').doc(uid).collection('addresses').get(),
       db.collection('orders').where('userId', '==', uid).limit(100).get(),
       db.collection('reviews').where('userId', '==', uid).limit(100).get(),
       db.collection('legal_consents').where('userId', '==', uid).limit(20).get(),
+      db.collection('carts').doc(uid).get(),
+      db.collection('wishlists').doc(uid).get(),
+      db.collection('users').doc(uid).collection('notifications').limit(100).get(),
     ]);
 
     return res.status(200).json({
@@ -1637,6 +1656,9 @@ exports.exportUserData = onRequest(FUNCTION_OPTS, async (req, res) =>
         orders: ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
         reviews: reviewsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
         consents: consentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+        cart: cartDoc.exists ? cartDoc.data() : null,
+        wishlist: wishDoc.exists ? wishDoc.data() : null,
+        notifications: notifSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       },
     });
   })
@@ -1983,6 +2005,24 @@ exports.purgeExpiredData = onRequest(FUNCTION_OPTS, async (req, res) =>
   })
 );
 
+exports.scheduledRetentionCleanup = onSchedule(
+  {
+    schedule: 'every 24 hours',
+    region: DEPLOY_REGION,
+    timeZone: 'America/Santo_Domingo',
+  },
+  async () => {
+    const db = getDb();
+    const result = await runRetentionCleanup(db);
+    await recordSecurityAudit({
+      db,
+      type: 'RETENTION_CLEANUP_SCHEDULED',
+      severity: 'INFO',
+      details: result,
+    });
+  }
+);
+
 // ─── CANCELACIÓN DE ORDEN PERSISTIDA (Zero-Trust) ────────────────────────────
 exports.requestOrderCancellation = onRequest(FUNCTION_OPTS, async (req, res) =>
   withServerSpan('requestOrderCancellation', req, res, {}, async () => {
@@ -2149,7 +2189,173 @@ exports.requestOrderReturn = onRequest(FUNCTION_OPTS, async (req, res) =>
   })
 );
 
+function toTrackingMs(val) {
+  if (!val) return 0;
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (typeof val.toMillis === 'function') return val.toMillis();
+  if (typeof val.toDate === 'function') return val.toDate().getTime();
+  if (typeof val.seconds === 'number') return val.seconds * 1000;
+  return 0;
+}
+
+const PUBLIC_TRACKING_LABELS = {
+  pending: 'Recibido en almacén',
+  paid: 'Confirmado',
+  processing: 'Preparando despacho',
+  ready_for_pickup: 'Listo para despacho',
+  in_transit: 'En camino',
+  delivered: 'Entregado',
+  delivery_failed: 'Entrega fallida',
+  cancelled: 'Cancelado',
+  refunded: 'Reembolsado',
+};
+
+function sanitizePublicTrackingPayload(code, rawData = {}, fallbackCompany = 'Logística Schopy RD', driverLocation = null) {
+  const canonical = orderLifecycleCore.normalizeOrderStatus(rawData.status || 'pending');
+  const statusLabel = PUBLIC_TRACKING_LABELS[canonical] || 'En proceso';
+  const rawDriverName = String(rawData.driver || rawData.courierName || rawData.driverFirstName || '').trim();
+  const driverFirstName =
+    rawDriverName && rawDriverName.toLowerCase() !== 'sin asignar'
+      ? rawDriverName.split(/\s+/)[0].slice(0, 40)
+      : '';
+
+  const rawLat = Number(rawData.destinationCoords?.lat ?? rawData.shipping?.lat);
+  const rawLng = Number(rawData.destinationCoords?.lng ?? rawData.shipping?.lng);
+  const hasDestCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng) && rawLat !== 0 && rawLng !== 0;
+
+  let safeDriverLoc = null;
+  if (canonical === 'in_transit' && driverLocation) {
+    const dLat = Number(driverLocation.lat);
+    const dLng = Number(driverLocation.lng);
+    if (Number.isFinite(dLat) && Number.isFinite(dLng)) {
+      safeDriverLoc = {
+        lat: Math.round(dLat * 1000) / 1000,
+        lng: Math.round(dLng * 1000) / 1000,
+        updatedAtMs: toTrackingMs(driverLocation.updatedAtMs || driverLocation.updatedAt) || Date.now(),
+      };
+    }
+  }
+
+  const rawHistory = Array.isArray(rawData.timeline)
+    ? rawData.timeline
+    : Array.isArray(rawData.statusHistory)
+      ? rawData.statusHistory
+      : [];
+
+  const timeline = rawHistory
+    .slice(0, 20)
+    .map((entry) => {
+      const st = orderLifecycleCore.normalizeOrderStatus(entry?.status || 'pending');
+      return {
+        status: st,
+        statusLabel: PUBLIC_TRACKING_LABELS[st] || sanitizeInput(String(entry?.status || 'Actualización'), 60),
+        timestampMs: toTrackingMs(entry?.timestampMs || entry?.timestamp) || 0,
+      };
+    })
+    .sort((a, b) => b.timestampMs - a.timestampMs);
+
+  return {
+    code,
+    status: canonical,
+    statusLabel,
+    companyName: sanitizeInput(String(rawData.companyName || rawData.vendorName || fallbackCompany || 'Logística Schopy RD'), 80),
+    driverFirstName,
+    destinationCity: sanitizeInput(String(rawData.destinationCity || rawData.shipping?.city || ''), 80),
+    destinationProvincia: sanitizeInput(String(rawData.destinationProvincia || rawData.shipping?.provincia || ''), 80),
+    destinationCoords: hasDestCoords
+      ? { lat: Math.round(rawLat * 1000) / 1000, lng: Math.round(rawLng * 1000) / 1000 }
+      : null,
+    driverLocation: safeDriverLoc,
+    estimatedDays: Number.isFinite(Number(rawData.estimatedDays)) ? Number(rawData.estimatedDays) : null,
+    createdAtMs: toTrackingMs(rawData.createdAtMs || rawData.createdAt),
+    updatedAtMs: toTrackingMs(rawData.updatedAtMs || rawData.updatedAt),
+    deliveredAtMs: toTrackingMs(rawData.deliveredAtMs || rawData.deliveredAt),
+    timeline,
+  };
+}
+
+exports.getPublicTracking = onRequest(FUNCTION_OPTS, (req, res) =>
+  withServerSpan('getPublicTracking', req, res, {}, async () => {
+    const gate = await runSecurityGate(req, res, {
+      requireAuth: false,
+      allowedMethods: ['GET'],
+      rateKeyPrefix: 'public_tracking',
+      maxHits: 30,
+      windowMs: 60_000,
+    });
+    if (gate.handled) return;
+
+    const rawCode = String(req.query?.code || req.query?.id || '').trim().toUpperCase();
+    const code = rawCode.startsWith('SCH') && !rawCode.includes('-')
+      ? rawCode.replace(/^SCH/, 'SCH-')
+      : rawCode;
+
+    if (!/^[A-Z0-9_-]{4,64}$/.test(code)) {
+      return res.status(400).json({ error: 'Código de rastreo inválido.' });
+    }
+
+    const db = gate.db;
+    let sourceData = null;
+
+    const publicSnap = await db.collection('tracking_public').doc(code).get();
+    if (publicSnap.exists) {
+      sourceData = publicSnap.data();
+    } else {
+      const orderSnap = await db.collection('orders').doc(code).get();
+      if (orderSnap.exists) {
+        sourceData = orderSnap.data();
+      } else {
+        const byNumber = await db
+          .collection('orders')
+          .where('orderNumber', '==', code)
+          .limit(1)
+          .get();
+        if (!byNumber.empty) {
+          sourceData = byNumber.docs[0].data();
+        }
+      }
+    }
+
+    if (!sourceData) {
+      return res.status(404).json({ error: 'Número de guía no encontrado.' });
+    }
+
+    let fallbackCompany = 'Logística Schopy RD';
+    if (!sourceData.companyName && !sourceData.vendorName) {
+      try {
+        const settingsSnap = await db.collection('settings').doc('global').get();
+        if (settingsSnap.exists && settingsSnap.data()?.companyName) {
+          fallbackCompany = String(settingsSnap.data().companyName);
+        }
+      } catch {
+        // Usar respaldo predeterminado
+      }
+    }
+
+    let driverLocation = sourceData.driverLocation || null;
+    const canonicalStatus = orderLifecycleCore.normalizeOrderStatus(sourceData.status || 'pending');
+    if (!driverLocation && canonicalStatus === 'in_transit' && sourceData.courierId) {
+      try {
+        const locSnap = await db.collection('driver_locations').doc(String(sourceData.courierId)).get();
+        if (locSnap.exists) {
+          driverLocation = locSnap.data();
+        }
+      } catch {
+        // Sin ubicación en vivo disponible
+      }
+    }
+
+    const tracking = sanitizePublicTrackingPayload(code, sourceData, fallbackCompany, driverLocation);
+    return res.status(200).json({ ok: true, tracking });
+  })
+);
+
 exports._testHelpers = {
   getCsrfSecret,
   getUtcDateKey,
+  sanitizePublicTrackingPayload,
 };

@@ -12,46 +12,14 @@ import { useTheme } from '../theme/ThemeProvider';
 import {
   TERMS_SECTIONS,
   PRIVACY_SECTIONS,
+  DATA_CATEGORIES_COLLECTED,
+  COOKIES_AND_STORAGE_TABLE,
+  THIRD_PARTY_PROCESSORS,
   DATA_RETENTION_SCHEDULE,
   LEGAL_CONTROLLER,
   LEGAL_POLICY_VERSION,
+  LEGAL_LAST_UPDATED,
 } from '../config/legalPolicies';
-
-const STITCH_TERMS_ARTICLES = [
-  {
-    id: 'stitch-t1',
-    title: '1. Uso de la plataforma',
-    body: 'Al crear una cuenta en Schopy confirmas que tienes al menos 18 años y que la información de entrega y contacto proporcionada es verídica.',
-  },
-  {
-    id: 'stitch-t2',
-    title: '2. Tiendas verificadas y pedidos',
-    body: 'Schopy conecta compradores con comercios locales verificados en República Dominicana. Cada vendedor garantiza la autenticidad y disponibilidad de sus artículos publicados.',
-  },
-  {
-    id: 'stitch-t3',
-    title: '3. Pagos y devoluciones (30 días)',
-    body: 'Tus pagos quedan protegidos hasta que confirmas la recepción del pedido. Tienes hasta 30 días para solicitar cambio o reembolso si el producto llega dañado o distinto a lo publicado.',
-  },
-];
-
-const STITCH_PRIVACY_ARTICLES = [
-  {
-    id: 'stitch-p1',
-    title: '1. Datos que recopilamos',
-    body: 'Solo guardamos tu nombre, correo electrónico, teléfono y direcciones de entrega para procesar pedidos, enviarte alertas de envío y personalizar ofertas.',
-  },
-  {
-    id: 'stitch-p2',
-    title: '2. Seguridad de tu cuenta',
-    body: 'Tus credenciales se cifran en tránsito y en reposo. Nunca compartimos tus datos financieros con terceros ni vendemos tu información personal.',
-  },
-  {
-    id: 'stitch-p3',
-    title: '3. Tus derechos y contacto',
-    body: 'Puedes actualizar o eliminar tu cuenta en cualquier momento desde Perfil o escribiendo a soporte@schopy.do.',
-  },
-];
 
 const TermsScreen = ({ navigation, route }) => {
   const { colors } = useTheme();
@@ -90,7 +58,7 @@ const TermsScreen = ({ navigation, route }) => {
               Términos y Privacidad
             </Text>
             <Text style={styles.subtitle}>
-              Última actualización: diciembre 2026 · República Dominicana
+              {`Actualizado: ${LEGAL_LAST_UPDATED} · Versión ${LEGAL_POLICY_VERSION} · República Dominicana`}
             </Text>
           </View>
 
@@ -133,23 +101,11 @@ const TermsScreen = ({ navigation, route }) => {
           >
             {activeTab === 'terms' ? (
               <View style={styles.panel}>
-                {STITCH_TERMS_ARTICLES.map((art, idx) => (
-                  <React.Fragment key={art.id}>
-                    <View style={styles.article}>
-                      <Text style={styles.articleTitle}>{art.title}</Text>
-                      <Text style={styles.articleBody}>{art.body}</Text>
-                    </View>
-                    {idx < STITCH_TERMS_ARTICLES.length - 1 || TERMS_SECTIONS.length > 0 ? (
-                      <View style={styles.divider} />
-                    ) : null}
-                  </React.Fragment>
-                ))}
-
                 {TERMS_SECTIONS.map((s, idx) => (
                   <React.Fragment key={`term-${s.n}`}>
                     <View style={styles.article}>
                       <Text style={styles.articleTitle}>
-                        {`${idx + 4}. ${s.title}`}
+                        {`${s.n}. ${s.title}`}
                       </Text>
                       {s.body.map((p, i) => (
                         <Text key={i} style={styles.articleBody}>
@@ -162,28 +118,16 @@ const TermsScreen = ({ navigation, route }) => {
                 ))}
 
                 <Text style={styles.metaNote}>
-                  {`${LEGAL_CONTROLLER.legalEntity} · Versión ${LEGAL_POLICY_VERSION} · ${LEGAL_CONTROLLER.legalEmail}`}
+                  {`${LEGAL_CONTROLLER.legalEntity} · ${LEGAL_CONTROLLER.rnc} · Versión ${LEGAL_POLICY_VERSION} · ${LEGAL_CONTROLLER.legalEmail}`}
                 </Text>
               </View>
             ) : (
               <View style={styles.panel}>
-                {STITCH_PRIVACY_ARTICLES.map((art, idx) => (
-                  <React.Fragment key={art.id}>
-                    <View style={styles.article}>
-                      <Text style={styles.articleTitle}>{art.title}</Text>
-                      <Text style={styles.articleBody}>{art.body}</Text>
-                    </View>
-                    {idx < STITCH_PRIVACY_ARTICLES.length - 1 || PRIVACY_SECTIONS.length > 0 ? (
-                      <View style={styles.divider} />
-                    ) : null}
-                  </React.Fragment>
-                ))}
-
                 {PRIVACY_SECTIONS.map((s, idx) => (
                   <React.Fragment key={`priv-${s.n}`}>
                     <View style={styles.article}>
                       <Text style={styles.articleTitle}>
-                        {`${idx + 4}. ${s.title}`}
+                        {`${s.n}. ${s.title}`}
                       </Text>
                       {s.body.map((p, i) => (
                         <Text key={i} style={styles.articleBody}>
@@ -194,6 +138,54 @@ const TermsScreen = ({ navigation, route }) => {
                     <View style={styles.divider} />
                   </React.Fragment>
                 ))}
+
+                <View style={styles.article}>
+                  <Text style={styles.articleTitle}>Detalle de datos recopilados</Text>
+                  {DATA_CATEGORIES_COLLECTED.map((item, idx) => (
+                    <React.Fragment key={item.category}>
+                      <View style={styles.retentionBlock}>
+                        <Text style={styles.retentionCat}>{item.category}</Text>
+                        <Text style={styles.retentionPeriod}>{item.legalBasis}</Text>
+                        <Text style={styles.articleBody}>{`${item.examples} Finalidad: ${item.purpose}`}</Text>
+                      </View>
+                      {idx < DATA_CATEGORIES_COLLECTED.length - 1 ? <View style={styles.divider} /> : null}
+                    </React.Fragment>
+                  ))}
+                </View>
+
+                <View style={styles.divider} />
+
+                <View style={styles.article}>
+                  <Text style={styles.articleTitle}>Cookies y almacenamiento del dispositivo</Text>
+                  {COOKIES_AND_STORAGE_TABLE.map((item, idx) => (
+                    <React.Fragment key={item.name}>
+                      <View style={styles.retentionBlock}>
+                        <Text style={styles.retentionCat}>{`${item.name} (${item.storageType})`}</Text>
+                        <Text style={styles.retentionPeriod}>{`${item.category} · ${item.duration}`}</Text>
+                        <Text style={styles.articleBody}>{item.purpose}</Text>
+                      </View>
+                      {idx < COOKIES_AND_STORAGE_TABLE.length - 1 ? <View style={styles.divider} /> : null}
+                    </React.Fragment>
+                  ))}
+                </View>
+
+                <View style={styles.divider} />
+
+                <View style={styles.article}>
+                  <Text style={styles.articleTitle}>Destinatarios y subencargados</Text>
+                  {THIRD_PARTY_PROCESSORS.map((item, idx) => (
+                    <React.Fragment key={item.provider}>
+                      <View style={styles.retentionBlock}>
+                        <Text style={styles.retentionCat}>{item.provider}</Text>
+                        <Text style={styles.retentionPeriod}>{`${item.role} · ${item.country}`}</Text>
+                        <Text style={styles.articleBody}>{item.dataShared}</Text>
+                      </View>
+                      {idx < THIRD_PARTY_PROCESSORS.length - 1 ? <View style={styles.divider} /> : null}
+                    </React.Fragment>
+                  ))}
+                </View>
+
+                <View style={styles.divider} />
 
                 <View style={styles.article}>
                   <Text style={styles.articleTitle}>Plazos exactos de retención de datos</Text>
@@ -212,7 +204,7 @@ const TermsScreen = ({ navigation, route }) => {
                 </View>
 
                 <Text style={styles.metaNote}>
-                  {`Contacto de privacidad: ${LEGAL_CONTROLLER.privacyEmail} · Versión ${LEGAL_POLICY_VERSION}`}
+                  {`${LEGAL_CONTROLLER.legalEntity} · ${LEGAL_CONTROLLER.rnc} · ${LEGAL_CONTROLLER.privacyEmail} · Versión ${LEGAL_POLICY_VERSION}`}
                 </Text>
               </View>
             )}

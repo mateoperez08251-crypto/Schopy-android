@@ -142,6 +142,25 @@ function renderHtmlPage({ title, description, sections, extraHtml = '', activeSl
       margin-top: 12px;
       font-size: 14px;
     }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-top: 10px;
+    }
+    .table-wrap table {
+      min-width: 580px;
+      margin-top: 0;
+    }
+    .legal-draft-note {
+      background: #FFF3EC;
+      border: 1px solid #FDBA74;
+      border-radius: 12px;
+      padding: 12px 16px;
+      color: #7C2D12;
+      font-size: 13.5px;
+      margin-top: 12px;
+    }
     th, td {
       border: 1px solid var(--border);
       padding: 10px 12px;
@@ -176,7 +195,7 @@ function renderHtmlPage({ title, description, sections, extraHtml = '', activeSl
   <main id="contenido-principal" tabindex="-1">
     <div class="hero">
       <h1>${escapeHtml(title)}</h1>
-      <p class="meta">${escapeHtml(meta.legalEntity)} · ${escapeHtml(meta.location)} · Versión ${escapeHtml(meta.version)} · Actualizado: ${escapeHtml(meta.updatedAt)}</p>
+      <p class="meta">${escapeHtml(meta.legalEntity)} · ${escapeHtml(meta.rnc || '')} · ${escapeHtml(meta.location)} · Versión ${escapeHtml(meta.version)} · Actualizado: ${escapeHtml(meta.updatedAt)}</p>
     </div>
     ${sections
       .map(
@@ -211,36 +230,129 @@ async function run() {
   const outDir = path.resolve(__dirname, '..', 'public');
   fs.mkdirSync(outDir, { recursive: true });
 
-  const retentionHtml = `<section class="card">
-      <h2>Tabla Oficial de Retención de Datos</h2>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Categoría de dato</th>
-            <th scope="col">Plazo máximo</th>
-            <th scope="col">Finalidad y base legal</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${mod.DATA_RETENTION_SCHEDULE.map(
-            (r) => `<tr>
-            <td><strong>${escapeHtml(r.category)}</strong></td>
-            <td>${escapeHtml(r.period)}</td>
-            <td>${escapeHtml(r.purpose)}</td>
-          </tr>`
-          ).join('\n          ')}
-        </tbody>
-      </table>
+  const dataCategoriesHtml = `<section class="card">
+      <h2>Detalle de Datos Recopilados y Finalidad</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Categoría</th>
+              <th scope="col">Datos exactos</th>
+              <th scope="col">Finalidad</th>
+              <th scope="col">Base legal</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${(mod.DATA_CATEGORIES_COLLECTED || [])
+              .map(
+                (r) => `<tr>
+              <td><strong>${escapeHtml(r.category)}</strong></td>
+              <td>${escapeHtml(r.examples)}</td>
+              <td>${escapeHtml(r.purpose)}</td>
+              <td>${escapeHtml(r.legalBasis)}</td>
+            </tr>`
+              )
+              .join('\n          ')}
+          </tbody>
+        </table>
+      </div>
     </section>`;
+
+  const cookiesHtml = `<section class="card">
+      <h2>Inventario de Cookies y Almacenamiento Local</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Nombre</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Duración</th>
+              <th scope="col">Finalidad</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${(mod.COOKIES_AND_STORAGE_TABLE || [])
+              .map(
+                (r) => `<tr>
+              <td><code>${escapeHtml(r.name)}</code></td>
+              <td>${escapeHtml(r.storageType)}</td>
+              <td>${escapeHtml(r.category)}</td>
+              <td>${escapeHtml(r.duration)}</td>
+              <td>${escapeHtml(r.purpose)}</td>
+            </tr>`
+              )
+              .join('\n          ')}
+          </tbody>
+        </table>
+      </div>
+    </section>`;
+
+  const processorsHtml = `<section class="card">
+      <h2>Destinatarios, Subencargados y Transferencias Internacionales</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Proveedor</th>
+              <th scope="col">Rol</th>
+              <th scope="col">Datos compartidos</th>
+              <th scope="col">Ubicación</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${(mod.THIRD_PARTY_PROCESSORS || [])
+              .map(
+                (r) => `<tr>
+              <td><strong>${escapeHtml(r.provider)}</strong></td>
+              <td>${escapeHtml(r.role)}</td>
+              <td>${escapeHtml(r.dataShared)}</td>
+              <td>${escapeHtml(r.country)}</td>
+            </tr>`
+              )
+              .join('\n          ')}
+          </tbody>
+        </table>
+      </div>
+    </section>`;
+
+  const retentionHtml = `<section class="card">
+      <h2>Tabla Oficial de Retención de Datos en Base de Datos</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Categoría de dato</th>
+              <th scope="col">Plazo máximo</th>
+              <th scope="col">Finalidad y acción al vencer</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${mod.DATA_RETENTION_SCHEDULE.map(
+              (r) => `<tr>
+              <td><strong>${escapeHtml(r.category)}</strong></td>
+              <td>${escapeHtml(r.period)}</td>
+              <td>${escapeHtml(r.purpose || r.action)}</td>
+            </tr>`
+            ).join('\n          ')}
+          </tbody>
+        </table>
+      </div>
+      <div class="legal-draft-note" role="note">
+        <strong>Nota de validación legal:</strong> Borrador técnico fiel al sistema. Completar razón social, RNC y dirección física con asesoría legal antes del lanzamiento comercial definitivo.
+      </div>
+    </section>`;
+
+  const privacyExtraHtml = [dataCategoriesHtml, cookiesHtml, processorsHtml, retentionHtml].join('\n    ');
 
   const pages = [
     {
       file: 'privacidad.html',
       slug: 'privacidad',
       title: 'Política de Privacidad y Retención de Datos',
-      description: 'Política de privacidad, bloqueo previo de rastreadores y tiempos de retención en Schopy.',
+      description: 'Política de privacidad, inventario de datos, cookies, terceros y tiempos de retención en Schopy.',
       sections: mod.PRIVACY_SECTIONS,
-      extraHtml: retentionHtml,
+      extraHtml: privacyExtraHtml,
     },
     {
       file: 'terminos.html',

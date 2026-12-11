@@ -13,7 +13,7 @@ const SECURITY_SECTIONS = [
   {
     icon: 'card',
     title: 'Métodos de pago verificados',
-    body: 'Aceptamos Visa, Mastercard, PayPal, transferencia y pago contra entrega según disponibilidad. El servidor recalcula totales, descuentos e ITBIS antes de confirmar.',
+    body: 'Aceptamos Visa, Mastercard, transferencia y pago contra entrega según disponibilidad. El servidor recalcula totales, descuentos y envío en RD$ antes de confirmar.',
   },
   {
     icon: 'eye-off',
@@ -35,8 +35,8 @@ const SECURITY_SECTIONS = [
 const GUARANTEE_SECTIONS = [
   {
     icon: 'refresh-circle',
-    title: 'Devoluciones en 7 a 30 días',
-    body: 'Tienes 7 días tras recibir un artículo con defecto, daño o discrepancia (y 30 días por falta de entrega). El reembolso se procesa en 5 a 7 días hábiles al método original.',
+    title: 'Devoluciones en 30 días calendario',
+    body: 'Dispones de 30 días calendario bajo la Ley 358-05 para solicitar devolución gratuita si un artículo llega dañado, con defecto o por no entrega. El reembolso se procesa en 5 días hábiles al método original.',
   },
   {
     icon: 'shield-checkmark',

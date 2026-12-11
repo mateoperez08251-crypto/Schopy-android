@@ -469,11 +469,44 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ─── RASTREO PÚBLICO SANEADO (SIN PII) Y MANIFIESTOS (SchopyTracking) ──
+    match /tracking_public/{trackingCode} {
+      allow get: if trackingCode.matches('^[A-Za-z0-9_-]{4,64}$');
+      allow list: if false;
+      allow create, update: if isAdmin() || isSupport() || isApprovedVendor();
+      allow delete: if isAdmin();
+    }
+
+    match /manifests/{manifestId} {
+      allow read, create, update: if isAdmin() || isSupport() || isApprovedVendor();
+      allow delete: if isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow create: if isVerified() && request.resource.data.companyId == request.auth.uid;
+      allow read: if isAdmin() || isSupport() || (isVerified() && resource.data.companyId == request.auth.uid);
+      allow update, delete: if false;
+    }
+
     // ─── COLECCIONES ADMINISTRATIVAS COMPARTIDAS (SchopyAdmin / Flota) ─────
     match /routes/{routeId} {
-      allow read: if isAdmin() || (isAuth() && resource.data.driverId == request.auth.uid);
-      allow create, delete: if isAdmin();
+      allow read: if isAdmin()
+                    || isSupport()
+                    || (isApprovedVendor() && resource.data.companyId == request.auth.uid)
+                    || (isAuth() && resource.data.driverId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isApprovedVendor() &&
+        request.resource.data.companyId == request.auth.uid
+      );
+      allow delete: if isAdmin() || (
+        isApprovedVendor() &&
+        resource.data.companyId == request.auth.uid
+      );
       allow update: if isAdmin() || (
+        isApprovedVendor() &&
+        resource.data.companyId == request.auth.uid &&
+        request.resource.data.companyId == resource.data.companyId
+      ) || (
         isAuth() &&
         resource.data.driverId == request.auth.uid &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt', 'currentLocation'])
@@ -537,6 +570,180 @@ service cloud.firestore {
     match /system_logs/{logId} {
       allow read: if isAdmin();
       allow write: if false;
+    }
+
+    // ─── PADRÓN NACIONAL PUNTOPOSTAL (ZERO-TRUST LEY 172-13 EN DOS CAPAS) ───
+    // Modelo en dos capas:
+    // - houses_public/{houseId}: proyección pública sin PII ni puerta exacta (solo get puntual).
+    // - houses_operational/{houseId}: puerta exacta, referencia, sub-unidad y foto (solo rol autorizado/dueño).
+    // - house_incidents/{incidentId}: reportes de entrega fallida / inconsistencias postales.
+    // - territories_catalog/{zoneId}: catálogo oficial RD (32 demarcaciones e INPOSDOM).
+    // - house_audit_logs/{logId}: bitácora inmutable de certificaciones y moderación.
+    // - road_traces/{traceId}: telemetría vial anónima (append-only).
+    function isValidRdCoordMap(c) {
+      return c is map
+        && c.keys().hasAll(['lat', 'lng'])
+        && c.keys().hasOnly(['lat', 'lng'])
+        && c.lat is number && c.lat >= 17.47 && c.lat <= 19.95
+        && c.lng is number && c.lng >= -72.01 && c.lng <= -68.32;
+    }
+
+    function isValidHouseId(houseId) {
+      return houseId.matches('^(DN|SD|SP|LR|AL|SE|HM|DU|SM|MT|MI|LV|MN|SR|ST|ES|PP|VA|MC|DJ|SY|AZ|SJ|EP|BR|BH|IN|PD|SC|MP|OC|PV)-[1-9][0-9]{4}-[23456789CFGHJMPQRVWXABDEKNSTYZ]{4,6}$');
+    }
+
+    function isValidHousePublicData(data, houseId) {
+      let publicFields = [
+        'houseId', 'postalCode5', 'provincia', 'municipio', 'distritoMunicipal',
+        'sector', 'accessType', 'verificationLevel', 'accessCoords', 'updatedAt'
+      ];
+      return isValidHouseId(houseId)
+        && data.keys().hasAll(publicFields)
+        && data.keys().hasOnly(publicFields)
+        && data.houseId == houseId
+        && data.postalCode5 is string && data.postalCode5.matches('^[1-9][0-9]{4}$')
+        && validStr(data.provincia, 80) && data.provincia.size() >= 3
+        && validStr(data.municipio, 100) && data.municipio.size() >= 3
+        && validStr(data.distritoMunicipal, 100) && data.distritoMunicipal.size() >= 2
+        && validStr(data.sector, 100) && data.sector.size() >= 2
+        && data.accessType in ['calle_asfaltada', 'residencial_con_garita', 'callejon_peatonal', 'camino_vecinal']
+        && data.verificationLevel in [1, 2, 3]
+        && isValidRdCoordMap(data.accessCoords)
+        && validStr(data.updatedAt, 40)
+        && data.updatedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.*Z$');
+    }
+
+    function isValidHouseOperationalData(data, houseId) {
+      let opFields = [
+        'houseId', 'doorCoords', 'defaultSubUnit', 'reference', 'facadePhotoUrl',
+        'plusCode11', 'createdByUid', 'deliveryVerifiedCount', 'lastVerifiedByUid', 'updatedAt'
+      ];
+      return isValidHouseId(houseId)
+        && data.keys().hasAll(opFields)
+        && data.keys().hasOnly(opFields)
+        && data.houseId == houseId
+        && isValidRdCoordMap(data.doorCoords)
+        && validStr(data.defaultSubUnit, 60)
+        && validStr(data.reference, 240)
+        && (data.facadePhotoUrl == '' || (validStr(data.facadePhotoUrl, 1000) && data.facadePhotoUrl.matches('^https://.*')))
+        && validStr(data.plusCode11, 16)
+        && validStr(data.createdByUid, 128) && data.createdByUid.size() >= 1
+        && data.deliveryVerifiedCount is number && data.deliveryVerifiedCount >= 0 && data.deliveryVerifiedCount <= 100000
+        && validStr(data.lastVerifiedByUid, 128)
+        && validStr(data.updatedAt, 40)
+        && data.updatedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.*Z$');
+    }
+
+    function isValidHouseIncident(data) {
+      let incFields = [
+        'houseId', 'orderId', 'reason', 'notes', 'reportedCoords',
+        'reportedByUid', 'status', 'resolutionNote', 'resolvedByUid', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(incFields)
+        && data.keys().hasOnly(incFields)
+        && validStr(data.houseId, 40) && data.houseId.size() >= 10
+        && validStr(data.orderId, 80)
+        && validStr(data.reason, 180) && data.reason.size() >= 3
+        && validStr(data.notes, 400)
+        && (data.reportedCoords == null || isValidRdCoordMap(data.reportedCoords))
+        && validStr(data.reportedByUid, 128) && data.reportedByUid.size() >= 1
+        && data.status in ['open', 'resolved', 'dismissed']
+        && validStr(data.resolutionNote, 300)
+        && validStr(data.resolvedByUid, 128)
+        && validStr(data.createdAt, 40)
+        && validStr(data.updatedAt, 40);
+    }
+
+    function isValidRoadTrace(data) {
+      let traceFields = ['latitude', 'longitude', 'heading', 'speed', 'accuracyMeters', 'recordedAt'];
+      return data.keys().hasAll(traceFields)
+        && data.keys().hasOnly(traceFields)
+        && data.latitude is number && data.latitude >= 17.47 && data.latitude <= 19.95
+        && data.longitude is number && data.longitude >= -72.01 && data.longitude <= -68.32
+        && data.heading is number && data.heading >= -1 && data.heading <= 360
+        && data.speed is number && data.speed > 1.5 && data.speed <= 60
+        && data.accuracyMeters is number && data.accuracyMeters > 0 && data.accuracyMeters <= 25
+        && data.recordedAt == request.time;
+    }
+
+    match /houses_public/{houseId} {
+      // Ley 172-13: solo consulta puntual por ID; prohíbe descarga masiva (list).
+      allow get: if isValidHouseId(houseId);
+      allow list: if isAdmin() || isSupport();
+      allow create: if isValidHousePublicData(request.resource.data, houseId) && (
+        isAdmin() || (
+          isVerified()
+          && request.resource.data.verificationLevel == 1
+        )
+      );
+      allow update: if isValidHousePublicData(request.resource.data, houseId) && (
+        isAdmin() || isSupport() || (
+          isVerified()
+          && resource.data.verificationLevel == 1
+          && request.resource.data.verificationLevel == 2
+          && request.resource.data.houseId == resource.data.houseId
+          && request.resource.data.postalCode5 == resource.data.postalCode5
+          && request.resource.data.accessCoords == resource.data.accessCoords
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /houses_operational/{houseId} {
+      // Capa operativa protegida (doorCoords, subUnit, referencia, foto).
+      allow get: if isAdmin()
+        || isSupport()
+        || isApprovedVendor()
+        || (isVerified() && (
+          resource.data.createdByUid == request.auth.uid
+          || request.auth.token.role == 'courier'
+        ));
+      allow list: if isAdmin() || isSupport();
+      allow create: if isValidHouseOperationalData(request.resource.data, houseId) && (
+        isAdmin() || (
+          isVerified()
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.deliveryVerifiedCount == 0
+        )
+      );
+      allow update: if isValidHouseOperationalData(request.resource.data, houseId) && (
+        isAdmin() || isSupport() || (
+          isVerified()
+          && request.resource.data.houseId == resource.data.houseId
+          && request.resource.data.doorCoords == resource.data.doorCoords
+          && request.resource.data.createdByUid == resource.data.createdByUid
+          && request.resource.data.deliveryVerifiedCount == resource.data.deliveryVerifiedCount + 1
+          && request.resource.data.lastVerifiedByUid == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /house_incidents/{incidentId} {
+      allow read: if isAdmin() || isSupport() || (isVerified() && resource.data.reportedByUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidHouseIncident(request.resource.data)
+        && request.resource.data.reportedByUid == request.auth.uid
+        && request.resource.data.status == 'open';
+      allow update: if (isAdmin() || isSupport()) && isValidHouseIncident(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /territories_catalog/{zoneId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /house_audit_logs/{logId} {
+      allow read, create: if isAdmin() || isSupport();
+      allow update, delete: if false;
+    }
+
+    match /road_traces/{traceId} {
+      allow read: if isAdmin() || isSupport();
+      allow create: if isVerified() && isValidRoadTrace(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     // ─── DENEGACIÓN POR DEFECTO ─────────────────────────────────────────────

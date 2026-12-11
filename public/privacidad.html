@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Política de privacidad, bloqueo previo de rastreadores y tiempos de retención en Schopy." />
+  <meta name="description" content="Política de privacidad, inventario de datos, cookies, terceros y tiempos de retención en Schopy." />
   <title>Política de Privacidad y Retención de Datos — Schopy</title>
   <style>
     :root {
@@ -127,6 +127,25 @@
       margin-top: 12px;
       font-size: 14px;
     }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-top: 10px;
+    }
+    .table-wrap table {
+      min-width: 580px;
+      margin-top: 0;
+    }
+    .legal-draft-note {
+      background: #FFF3EC;
+      border: 1px solid #FDBA74;
+      border-radius: 12px;
+      padding: 12px 16px;
+      color: #7C2D12;
+      font-size: 13.5px;
+      margin-top: 12px;
+    }
     th, td {
       border: 1px solid var(--border);
       padding: 10px 12px;
@@ -161,80 +180,290 @@
   <main id="contenido-principal" tabindex="-1">
     <div class="hero">
       <h1>Política de Privacidad y Retención de Datos</h1>
-      <p class="meta">Schopy RD · La Vega, República Dominicana · Versión 2026.12.1 · Actualizado: 3 de diciembre de 2026</p>
+      <p class="meta">Schopy RD [Razón social pendiente de registro formal] · [RNC pendiente de registro DGII] · La Vega, República Dominicana [Dirección física exacta pendiente de validación legal] · Versión 2026-12-v2 · Actualizado: 10 de diciembre de 2026</p>
     </div>
     <section class="card">
-      <h2>1. Responsable y Datos Mínimos que Recolectamos</h2>
-      <p>Schopy RD (La Vega, República Dominicana; contacto: privacidad@schopy.app) trata únicamente los datos estrictamente necesarios para prestar el servicio.</p>
-      <p>Recolectamos: correo electrónico, nombre visible opcional, dirección de entrega (cuando compras) y ubicación en primer plano únicamente mientras eliges un punto en el mapa. Nunca pedimos ubicación en segundo plano ni almacenamos números completos de tarjeta.</p>
+      <h2>1. Responsable del tratamiento y alcance</h2>
+      <p>Schopy RD [Razón social pendiente de registro formal], [RNC pendiente de registro DGII], con domicilio en La Vega, República Dominicana [Dirección física exacta pendiente de validación legal] (correo: privacidad@schopy.app), es responsable del tratamiento de los datos personales recabados en la app móvil Schopy y en SchopyWeb.</p>
+      <p>Este texto sirve de borrador técnico fiel al sistema sujeto a validación jurídica final antes del lanzamiento comercial definitivo.</p>
     </section>
     <section class="card">
-      <h2>2. Finalidad, Base Legal y No Venta de Datos</h2>
-      <p>Tus datos esenciales se usan exclusivamente para autenticar tu cuenta, procesar y entregar pedidos, emitir comprobantes y prevenir fraude o accesos no autorizados.</p>
-      <p>No vendemos ni alquilamos tus datos personales a terceros. Los rastreadores opcionales de analítica, personalización y marketing permanecen bloqueados por defecto hasta que otorgues consentimiento explícito.</p>
+      <h2>2. Datos que recopilamos y minimización</h2>
+      <p>Recopilamos únicamente los datos necesarios para autenticar tu cuenta, procesar entregas en RD y prevenir fraudes: nombre, correo, teléfono y dirección de entrega (al comprar), actividad comercial, datos técnicos antifraude y ubicación en primer plano únicamente al marcar un punto en el mapa.</p>
+      <p>Nunca pedimos ubicación en segundo plano ni almacenamos números completos de tarjeta, códigos CVV ni datos biométricos.</p>
     </section>
     <section class="card">
-      <h2>3. Encargados Tecnológicos y Seguridad</h2>
-      <p>Operamos sobre infraestructura cifrada (HTTPS/TLS) en Firebase (Google Cloud), Supabase y pasarelas de pago certificadas PCI DSS. Cuando utilizas funciones de soporte por IA, nunca enviamos contraseñas ni datos bancarios.</p>
-      <p>Aplicamos control de acceso estricto (RBAC y Row-Level Security), límite de peticiones, protección CSRF y cookies de sesión HttpOnly en web.</p>
+      <h2>3. Finalidades y bases legales</h2>
+      <p>Usamos tus datos esenciales para ejecutar pedidos (contrato), cumplir obligaciones fiscales de la DGII (Ley 11-92), garantizar devoluciones de 30 días (Ley 358-05) y prevenir fraudes (interés legítimo).</p>
+      <p>No vendemos ni alquilamos tu información personal. La analítica, personalización y marketing permanecen bloqueados por defecto hasta que des consentimiento expreso.</p>
     </section>
     <section class="card">
-      <h2>4. Tus Derechos (ARCO, Portabilidad, Baja y Supresión)</h2>
-      <p>En cumplimiento de la Ley 172-13 y principios GDPR, puedes en cualquier momento desde Configuración: (a) descargar una copia de tus datos en JSON, (b) borrar tu historial de búsqueda e intereses, (c) revocar cookies/personalización, (d) darte de baja de correos promocionales con un clic y (e) eliminar tu cuenta permanentemente.</p>
+      <h2>4. Cookies, almacenamiento y bloqueo previo</h2>
+      <p>Mantenemos activas únicamente las cookies y almacenamiento estrictamente necesarios para sesión segura (__Host-session HttpOnly en web), protección CSRF y funcionamiento del carrito.</p>
+      <p>Los rastreadores opcionales (Firebase Analytics, Google Analytics y vistos recientes) permanecen desactivados hasta tu autorización explícita y puedes revocarlos en cualquier momento.</p>
     </section>
     <section class="card">
-      <h2>Tabla Oficial de Retención de Datos</h2>
-      <table>
-        <thead>
+      <h2>5. Conservación en base de datos y purga automatizada</h2>
+      <p>Ejecutamos limpieza programada cada 24 horas en servidor para purgar tokens de recuperación (15 min), límites de peticiones (24 h), registros de auditoría de seguridad (365 días) y carritos de invitados inactivos (30 días).</p>
+      <p>Los comprobantes y órdenes se conservan 10 años por ley tributaria RD; si eliminas tu cuenta, anonimizamos de inmediato tu nombre, correo, teléfono y dirección en dichos registros.</p>
+    </section>
+    <section class="card">
+      <h2>6. Subencargados y transferencias internacionales</h2>
+      <p>Compartimos solo los datos estrictamente necesarios con vendedores y repartidores en República Dominicana para entregar tus pedidos, y con Google Cloud / Firebase y Groq (IA etiquetada sin contraseñas ni datos de pago) en Estados Unidos bajo cifrado TLS.</p>
+    </section>
+    <section class="card">
+      <h2>7. Seguridad técnica y notificación de brechas</h2>
+      <p>Todo tráfico viaja cifrado bajo HTTPS/TLS con control de acceso por roles (RBAC), protección CSRF, saneamiento XSS, contraseñas hasheadas y validación de precios en servidor.</p>
+      <p>En caso de producirse una brecha de seguridad que afecte datos personales, notificaremos oportunamente a los usuarios impactados y autoridades competentes.</p>
+    </section>
+    <section class="card">
+      <h2>8. Uso de IA etiquetada y revisión humana</h2>
+      <p>Las sugerencias de búsqueda y respuestas asistidas de soporte muestran la etiqueta &quot;Generado con IA&quot; y no toman decisiones definitivas sobre reclamos o reembolsos sin revisión humana disponible en soporte@schopy.app.</p>
+    </section>
+    <section class="card">
+      <h2>9. Protección de menores de edad (18+)</h2>
+      <p>El servicio está reservado a mayores de 18 años. Padres o tutores pueden solicitar el borrado inmediato de cualquier cuenta creada sin autorización escribiendo a privacidad@schopy.app.</p>
+    </section>
+    <section class="card">
+      <h2>10. Derechos ARCO, portabilidad JSON y cambios de versión</h2>
+      <p>Conforme a la Ley 172-13 y principios GDPR puedes desde Configuración / Mi Cuenta: descargar tus datos en JSON, revocar permisos o eliminar permanentemente tu cuenta y archivos; o escribir a privacidad@schopy.app (respuesta en 10 a 15 días hábiles).</p>
+      <p>Los cambios sustanciales actualizarán la versión de esta política (actual: 2026-12-v2) y requerirán nueva confirmación.</p>
+    </section>
+    <section class="card">
+      <h2>Detalle de Datos Recopilados y Finalidad</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Categoría</th>
+              <th scope="col">Datos exactos</th>
+              <th scope="col">Finalidad</th>
+              <th scope="col">Base legal</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Identificación y cuenta</strong></td>
+              <td>Nombre visible, correo electrónico, foto de perfil opcional, contraseña cifrada (Firebase Auth / scrypt con salt único), estado de verificación de correo y rol.</td>
+              <td>Crear y autenticar tu cuenta, mantener la sesión segura, prevenir suplantación y enviar notificaciones transaccionales.</td>
+              <td>Ejecución de contrato de servicio y consentimiento expreso (18+).</td>
+            </tr>
           <tr>
-            <th scope="col">Categoría de dato</th>
-            <th scope="col">Plazo máximo</th>
-            <th scope="col">Finalidad y base legal</th>
-          </tr>
-        </thead>
-        <tbody>
+              <td><strong>2. Entregas y facturación</strong></td>
+              <td>Nombre de destinatario, teléfono de contacto, dirección exacta, sector, ciudad, provincia y RNC/Cédula opcional solo si solicitas comprobante fiscal.</td>
+              <td>Cotizar envíos dinámicos por zona, coordinar despacho con vendedores y mensajería y emitir facturas válidas en RD$.</td>
+              <td>Ejecución del pedido y obligación tributaria aplicable.</td>
+            </tr>
           <tr>
-            <td><strong>Tokens de recuperación de contraseña</strong></td>
-            <td>15 minutos</td>
-            <td>Restablecimiento seguro de un solo uso y revocación de sesiones previas.</td>
-          </tr>
+              <td><strong>3. Actividad comercial y soporte</strong></td>
+              <td>Carrito de compras, lista de favoritos, historial de pedidos, cupones aplicados, reseñas verificadas, solicitudes de cancelación/devolución y fotos adjuntas en reclamos.</td>
+              <td>Procesar compras verificadas en servidor, calcular tope de stock, gestionar garantías de 30 días y mediar disputas.</td>
+              <td>Ejecución contractual y cumplimiento de Ley 358-05 (ProConsumidor).</td>
+            </tr>
           <tr>
-            <td><strong>Registros de límite de peticiones (rate limits)</strong></td>
-            <td>24 horas</td>
-            <td>Prevención contra fuerza bruta, abuso automatizado y denegación de servicio.</td>
-          </tr>
+              <td><strong>4. Datos técnicos y antifraude</strong></td>
+              <td>Dirección IP truncada/hasheada (SHA-256) en logs, User-Agent del dispositivo/navegador, contadores de límite de peticiones, tokens CSRF y App Check.</td>
+              <td>Detectar accesos abusivos, intentos de manipulación de precios, ataques de fuerza bruta y garantizar la estabilidad del servicio.</td>
+              <td>Interés legítimo en la seguridad informática y prevención de fraude.</td>
+            </tr>
           <tr>
-            <td><strong>Carritos de compra de invitados (anónimos)</strong></td>
-            <td>30 días de inactividad</td>
-            <td>Conservar temporalmente artículos seleccionados antes de finalizar la compra.</td>
-          </tr>
+              <td><strong>5. Ubicación y roles operativos</strong></td>
+              <td>Compradores en app móvil: ubicación GPS en primer plano únicamente mientras eliges un punto en el mapa (nunca en segundo plano). Repartidores (SchopyDriver) y vendedores: sujetos a anexo operativo específico.</td>
+              <td>Facilitar la captura precisa de direcciones de entrega cuando el usuario la autoriza explícitamente en el dispositivo.</td>
+              <td>Consentimiento explícito del usuario en el permiso del sistema.</td>
+            </tr>
           <tr>
-            <td><strong>Historial de búsqueda y perfilado de intereses</strong></td>
-            <td>Máximo 90 días (o borrado inmediato al revocar permiso)</td>
-            <td>Solo se registra si el usuario autoriza personalización en Privacidad y Cookies.</td>
-          </tr>
+              <td><strong>6. Datos que NO recopilamos ni almacenamos</strong></td>
+              <td>Números completos de tarjetas bancarias, códigos CVV, datos biométricos, historial médico, afiliación política/religiosa ni rastreo oculto sin consentimiento.</td>
+              <td>Minimización estricta de riesgos: cuando haya pagos con tarjeta, los datos sensibles circulan únicamente por pasarelas certificadas PCI-DSS.</td>
+              <td>Principio de minimización y privacidad por defecto (Ley 172-13).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Inventario de Cookies y Almacenamiento Local</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Nombre</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Duración</th>
+              <th scope="col">Finalidad</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>__Host-session</code></td>
+              <td>Cookie HttpOnly, Secure, SameSite=Lax (Web)</td>
+              <td>Estrictamente necesaria</td>
+              <td>5 días (o cierre de sesión)</td>
+              <td>Mantener la sesión autenticada web y proteger peticiones sensibles contra robo de sesión (XSS).</td>
+            </tr>
           <tr>
-            <td><strong>Tickets y conversaciones de soporte / vendedor</strong></td>
-            <td>12 meses desde el cierre del caso</td>
-            <td>Seguimiento de garantías, mediación de disputas y calidad del servicio.</td>
-          </tr>
+              <td><code>schopyweb.trackingConsent / consentimiento local en app</code></td>
+              <td>localStorage (Web) / AsyncStorage (App)</td>
+              <td>Estrictamente necesaria</td>
+              <td>Persistente hasta limpiar o cambiar preferencias</td>
+              <td>Recordar tu elección granular de privacidad y asegurar que ningún rastreador se cargue sin permiso.</td>
+            </tr>
           <tr>
-            <td><strong>Registros de auditoría de seguridad y consentimientos</strong></td>
-            <td>12 a 24 meses</td>
-            <td>Detección de fraude, trazabilidad legal y prueba verificable de aceptación.</td>
-          </tr>
+              <td><code>schopyweb.cart / schopyweb.wish / schopyweb.coupon</code></td>
+              <td>localStorage (Web) / Estado persistido (App)</td>
+              <td>Estrictamente necesaria</td>
+              <td>Persistente hasta vaciar o cerrar sesión</td>
+              <td>Conservar los artículos de tu carrito, lista de deseos y código de cupón seleccionado.</td>
+            </tr>
           <tr>
-            <td><strong>Facturas y registros contables de pedidos</strong></td>
-            <td>10 años (obligación legal tributaria DGII / Código Tributario RD)</td>
-            <td>Si eliminas tu cuenta, se anonimizan tus datos personales conservando solo el registro fiscal.</td>
-          </tr>
+              <td><code>schopy.sessionId / schopyweb.selectedCartKeys / schopyweb.sessionMeta</code></td>
+              <td>sessionStorage (Web)</td>
+              <td>Estrictamente necesaria</td>
+              <td>Solo mientras dure la pestaña</td>
+              <td>Identificador temporal de carrito invitado, selección parcial en checkout y control de inactividad.</td>
+            </tr>
           <tr>
-            <td><strong>Cuenta eliminada por el usuario</strong></td>
-            <td>Supresión inmediata en Auth y perfil (purga residual en máx. 30 días)</td>
-            <td>Derecho de cancelación y supresión desde Configuración &gt; Zona de peligro.</td>
-          </tr>
-        </tbody>
-      </table>
+              <td><code>Caché PWA (schopyweb-v3)</code></td>
+              <td>Service Worker Cache API (Web)</td>
+              <td>Estrictamente necesaria</td>
+              <td>Hasta actualización de versión o cierre de sesión</td>
+              <td>Acelerar recursos públicos estáticos. Nunca almacena tokens en URL ni páginas privadas tras salir.</td>
+            </tr>
+          <tr>
+              <td><code>schopyweb.recent / historial local</code></td>
+              <td>localStorage / almacenamiento del dispositivo</td>
+              <td>Opcional — Personalización</td>
+              <td>Máx. 90 días (borrado inmediato al revocar)</td>
+              <td>Mostrar productos vistos recientemente solo si activaste la categoría de Personalización.</td>
+            </tr>
+          <tr>
+              <td><code>_ga / _ga_* (Firebase / Google Analytics)</code></td>
+              <td>Cookies e identificadores analíticos</td>
+              <td>Opcional — Analítica</td>
+              <td>Hasta 14 meses (bloqueadas por defecto)</td>
+              <td>Medición agregada de rendimiento y errores; jamás se cargan sin aceptación expresa.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Destinatarios, Subencargados y Transferencias Internacionales</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Proveedor</th>
+              <th scope="col">Rol</th>
+              <th scope="col">Datos compartidos</th>
+              <th scope="col">Ubicación</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Google Cloud / Firebase (Auth, Firestore, Storage, Functions, Hosting)</strong></td>
+              <td>Infraestructura principal y base de datos cifrada</td>
+              <td>Perfil, pedidos, direcciones, reseñas, archivos de soporte/avatar y analítica solo si es autorizada.</td>
+              <td>Estados Unidos (us-central1) / Red global CDN</td>
+            </tr>
+          <tr>
+              <td><strong>Groq (api.groq.com)</strong></td>
+              <td>Asistencia de búsqueda y chat con IA etiquetada</td>
+              <td>Texto de consulta o soporte redactado por el usuario (jamás enviamos contraseñas, tokens ni datos bancarios).</td>
+              <td>Estados Unidos</td>
+            </tr>
+          <tr>
+              <td><strong>Vendedores verificados y mensajería / SchopyDriver</strong></td>
+              <td>Preparación y entrega física del pedido</td>
+              <td>Nombre del destinatario, teléfono, dirección de entrega y detalle de los artículos comprados.</td>
+              <td>República Dominicana</td>
+            </tr>
+          <tr>
+              <td><strong>Servicio de correo transaccional</strong></td>
+              <td>Confirmación de pedidos, alertas de cuenta y baja 1-clic</td>
+              <td>Correo electrónico, nombre y referencia del pedido o enlace firmado HMAC de baja.</td>
+              <td>Estados Unidos / Infraestructura TLS</td>
+            </tr>
+          <tr>
+              <td><strong>Pasarelas de pago certificadas PCI-DSS (cuando aplique pago con tarjeta)</strong></td>
+              <td>Procesamiento seguro de cobros y reembolsos</td>
+              <td>Monto en RD$, referencia de orden y tokenización segura (Schopy no almacena números completos de tarjeta ni CVV).</td>
+              <td>República Dominicana / Internacional (PCI-DSS)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Tabla Oficial de Retención de Datos en Base de Datos</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Categoría de dato</th>
+              <th scope="col">Plazo máximo</th>
+              <th scope="col">Finalidad y acción al vencer</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Tokens de recuperación de contraseña (password_resets)</strong></td>
+              <td>15 minutos</td>
+              <td>Uso único; purga automática en base de datos mediante limpieza programada.</td>
+            </tr>
+          <tr>
+              <td><strong>Registros de límite de peticiones (rate_limits)</strong></td>
+              <td>24 horas</td>
+              <td>Prevención contra fuerza bruta y abuso; purga automática diaria.</td>
+            </tr>
+          <tr>
+              <td><strong>Cookie de sesión web (__Host-session)</strong></td>
+              <td>5 días (o al cerrar sesión)</td>
+              <td>Autenticación segura HttpOnly; se revoca al cerrar sesión o cambiar contraseña.</td>
+            </tr>
+          <tr>
+              <td><strong>Carritos de compra de invitados (carts anónimos)</strong></td>
+              <td>30 días de inactividad</td>
+              <td>Purga automática de carritos invitados sin cuenta verificada asociada.</td>
+            </tr>
+          <tr>
+              <td><strong>Historial local de búsqueda e intereses / vistos recientes</strong></td>
+              <td>Máximo 90 días (o borrado inmediato al revocar permiso)</td>
+              <td>Solo se registra si autorizas Personalización en Privacidad y Cookies; se borra al instante al revocarlo.</td>
+            </tr>
+          <tr>
+              <td><strong>Tickets de soporte y chats con vendedores (chats / vendor_chats)</strong></td>
+              <td>12 meses desde el cierre del caso</td>
+              <td>Seguimiento de garantías y disputas; al borrar tu cuenta se suprimen los mensajes personales.</td>
+            </tr>
+          <tr>
+              <td><strong>Registros de auditoría de seguridad (security_audit_logs)</strong></td>
+              <td>12 meses (365 días)</td>
+              <td>IP hasheada con SHA-256 y detalles redactados; purga automática al vencer los 365 días.</td>
+            </tr>
+          <tr>
+              <td><strong>Cuenta activa, perfil, direcciones, favoritos y archivos en Storage</strong></td>
+              <td>Mientras la cuenta permanezca activa (o 24 meses de inactividad continua)</td>
+              <td>Supresión inmediata en Firebase Auth, Firestore y Storage al solicitar borrado desde Mi Cuenta / Configuración.</td>
+            </tr>
+          <tr>
+              <td><strong>Consentimientos legales (legal_consents)</strong></td>
+              <td>Mientras dure la cuenta + plazo legal de prescripción</td>
+              <td>Evidencia verificable de fecha, versión de política aceptada y estado de opt-in promocional.</td>
+            </tr>
+          <tr>
+              <td><strong>Órdenes, facturas y comprobantes fiscales (orders)</strong></td>
+              <td>10 años desde la transacción (Código Tributario RD, Ley 11-92 Art. 50)</td>
+              <td>Obligación contable/tributaria DGII; si eliminas tu cuenta, anonimizamos nombre, correo, teléfono y dirección.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="legal-draft-note" role="note">
+        <strong>Nota de validación legal:</strong> Borrador técnico fiel al sistema. Completar razón social, RNC y dirección física con asesoría legal antes del lanzamiento comercial definitivo.
+      </div>
     </section>
     <footer>
       Contacto: soporte@schopy.app · Privacidad: privacidad@schopy.app · Legal: legal@schopy.app

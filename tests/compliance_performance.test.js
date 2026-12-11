@@ -331,6 +331,84 @@ async function run() {
       assert.match(html, /:focus-visible/);
       assert.match(html, /Schopy/i);
     }
+    const privHtml = fs.readFileSync(path.join(ROOT, 'public/privacidad.html'), 'utf8');
+    assert.match(privHtml, /Detalle de Datos Recopilados y Finalidad/);
+    assert.match(privHtml, /Inventario de Cookies y Almacenamiento Local/);
+    assert.match(privHtml, /Destinatarios, Subencargados y Transferencias Internacionales/);
+  });
+
+  // 10. Unified Privacy Policy Parity & Zero Legacy Mentions
+  await test('10. Unified privacy policy defines detailed tables without ITBIS (18%) or Supabase', () => {
+    const policies = loadEsModuleAsCommonJs('src/config/legalPolicies.js');
+    assert.strictEqual(policies.LEGAL_POLICY_VERSION, '2026-12-v2');
+    assert.ok(Array.isArray(policies.DATA_CATEGORIES_COLLECTED) && policies.DATA_CATEGORIES_COLLECTED.length >= 6);
+    assert.ok(Array.isArray(policies.COOKIES_AND_STORAGE_TABLE) && policies.COOKIES_AND_STORAGE_TABLE.length >= 6);
+    assert.ok(Array.isArray(policies.THIRD_PARTY_PROCESSORS) && policies.THIRD_PARTY_PROCESSORS.length >= 4);
+    assert.ok(policies.PRIVACY_SECTIONS.length >= 10);
+
+    const serialized = JSON.stringify(policies);
+    assert.doesNotMatch(serialized, /ITBIS\s*\(18%\)/i);
+    assert.doesNotMatch(serialized, /Supabase/i);
+
+    const termsSrc = fs.readFileSync(path.join(ROOT, 'src/screens/TermsScreen.js'), 'utf8');
+    assert.doesNotMatch(termsSrc, /soporte@schopy\.do/i);
+  });
+
+  // 11. Backend Retention Cleanup, Scheduled Cron & Full Anonymization
+  await test('11. runRetentionCleanup purges audit logs and guest carts only, while keeping user carts', async () => {
+    const { runRetentionCleanup } = require('../functions/compliance/retentionPolicy');
+    const deletedPaths = [];
+    const docsByCol = {
+      password_resets: [{ id: 'pr1', ref: { path: 'password_resets/pr1' }, data: () => ({}) }],
+      rate_limits: [{ id: 'rl1', ref: { path: 'rate_limits/rl1' }, data: () => ({}) }],
+      security_audit_logs: [{ id: 'aud1', ref: { path: 'security_audit_logs/aud1' }, data: () => ({}) }],
+      carts: [
+        { id: 'web_guest_old', ref: { path: 'carts/web_guest_old' }, data: () => ({ platform: 'web' }) },
+        { id: 'uid_authenticated_1', ref: { path: 'carts/uid_authenticated_1' }, data: () => ({ platform: 'web' }) },
+      ],
+    };
+
+    const mockDb = {
+      collection(col) {
+        return {
+          where() {
+            return {
+              limit() {
+                return {
+                  async get() {
+                    const docs = docsByCol[col] || [];
+                    return { empty: docs.length === 0, size: docs.length, docs };
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+      batch() {
+        const ops = [];
+        return {
+          delete(ref) { ops.push(ref.path); },
+          async commit() { deletedPaths.push(...ops); },
+        };
+      },
+    };
+
+    const res = await runRetentionCleanup(mockDb, Date.UTC(2026, 11, 10));
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(res.passwordResetsRemoved, 1);
+    assert.strictEqual(res.rateLimitsRemoved, 1);
+    assert.strictEqual(res.securityAuditLogsRemoved, 1);
+    assert.strictEqual(res.anonCartsRemoved, 1);
+    assert.ok(deletedPaths.includes('carts/web_guest_old'));
+    assert.ok(!deletedPaths.includes('carts/uid_authenticated_1'));
+
+    const fnIndex = fs.readFileSync(path.join(ROOT, 'functions/index.js'), 'utf8');
+    assert.match(fnIndex, /exports\.scheduledRetentionCleanup\s*=\s*onSchedule\(/);
+    assert.match(fnIndex, /'shipping\.phone':\s*'\[anonimizado\]'/);
+    assert.match(fnIndex, /'shipping\.street':\s*'\[anonimizado\]'/);
+    assert.match(fnIndex, /'shipping\.sector':\s*'\[anonimizado\]'/);
+    assert.match(fnIndex, /'shipping\.name':\s*'Usuario eliminado'/);
   });
 
   console.log(`\nResultado: ${passed} pasaron, ${failed} fallaron.`);
